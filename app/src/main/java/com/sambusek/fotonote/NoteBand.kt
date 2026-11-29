@@ -143,28 +143,41 @@ class Strip private constructor(
         }
     }
 
-    /** Riquadri pieni dagli angoli smussati sotto i tratti segnati con [FrameMark], riga per riga. */
+    /**
+     * Riquadri pieni dagli angoli smussati sotto i tratti segnati con [FrameMark], riga per riga,
+     * centrati sull'altezza delle maiuscole e delle cifre, con lo stesso margine su ogni lato.
+     */
     private fun drawFrames(canvas: Canvas, layout: StaticLayout) {
         val text = layout.text as? android.text.Spanned ?: return
         val marks = text.getSpans(0, text.length, FrameMark::class.java)
         if (marks.isEmpty()) return
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-        val hx = textSize * 0.35f
-        val r = textSize * 0.3f
+        val cap = android.graphics.Rect()
         for (m in marks) {
             p.color = m.color
             val s = text.getSpanStart(m)
             val e = text.getSpanEnd(m)
+            // la dimensione vera del testo segnato (es. più grande se in risalto)
+            val tp = TextPaint(layout.paint)
+            text.getSpans(s, e, android.text.style.MetricAffectingSpan::class.java)
+                .filter { text.getSpanStart(it) <= s && text.getSpanEnd(it) >= e }
+                .forEach { it.updateMeasureState(tp) }
+            tp.getTextBounds("H", 0, 1, cap)
+            val capH = -cap.top.toFloat()
+            val m2 = tp.textSize * 0.32f
+            val r = tp.textSize * 0.28f
             for (line in layout.getLineForOffset(s)..layout.getLineForOffset(e)) {
                 val a = maxOf(s, layout.getLineStart(line))
                 val b = minOf(e, layout.getLineEnd(line))
                 if (b <= a) continue
+                // estremi del solo testo, senza spazi finali
+                var end = b
+                while (end > a && text[end - 1].isWhitespace()) end--
+                if (end <= a) continue
                 val x1 = layout.getPrimaryHorizontal(a)
-                val x2 = if (b == layout.getLineEnd(line) && b > a) layout.getLineRight(line) else layout.getPrimaryHorizontal(b)
-                val t = layout.getLineTop(line).toFloat()
+                val x2 = layout.getPrimaryHorizontal(end).let { if (it <= x1) layout.getLineRight(line) else it }
                 val base = layout.getLineBaseline(line).toFloat()
-                val bottom = base + (layout.getLineBottom(line) - base) * 0.55f
-                canvas.drawRoundRect(x1 - hx, t + textSize * 0.02f, x2 + hx, bottom, r, r, p)
+                canvas.drawRoundRect(x1 - m2, base - capH - m2, x2 + m2, base + m2, r, r, p)
             }
         }
     }
