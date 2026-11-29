@@ -197,7 +197,7 @@ private fun FieldEditor(
         // con l'etichetta: "Piano: 3"; senza: solo "3" (vale quando il campo si stampa da solo)
         SwitchRow("Mostra l'etichetta prima del testo", f.showLabel, { onChange(f.copy(showLabel = !f.showLabel)) })
         SwitchRow("In risalto: più grande e grassetto", f.highlight, { onChange(f.copy(highlight = !f.highlight)) })
-        SwitchRow("Con cornice", f.framed, { onChange(f.copy(framed = !f.framed)) })
+        SwitchRow("Su riquadro colorato, testo in nero", f.framed, { onChange(f.copy(framed = !f.framed)) })
         if (f.highlight) Row(verticalAlignment = Alignment.CenterVertically) {
             Caption("Colore del risalto", Modifier.weight(1f))
             ColorDot(f.highlightColor ?: Overlay.YOLK) { onChange(f.copy(highlightColor = it)) }

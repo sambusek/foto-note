@@ -137,18 +137,18 @@ class Strip private constructor(
         for ((x, layout) in cells) {
             canvas.save()
             canvas.translate(x, top + pad)
-            layout.draw(canvas)
             drawFrames(canvas, layout)
+            layout.draw(canvas)
             canvas.restore()
         }
     }
 
-    /** Cornici dagli angoli smussati attorno ai tratti segnati con [FrameMark], riga per riga. */
+    /** Riquadri pieni dagli angoli smussati sotto i tratti segnati con [FrameMark], riga per riga. */
     private fun drawFrames(canvas: Canvas, layout: StaticLayout) {
         val text = layout.text as? android.text.Spanned ?: return
         val marks = text.getSpans(0, text.length, FrameMark::class.java)
         if (marks.isEmpty()) return
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = textSize * 0.09f }
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         val hx = textSize * 0.35f
         val r = textSize * 0.3f
         for (m in marks) {
@@ -243,7 +243,7 @@ class Overlay private constructor(private val top: Strip?, private val bottom: S
                                 val start = b.length
                                 b.appendColored(pv, p.choiceColors[pv])
                                 // un campo con cornice resta incorniciato anche dentro la catena
-                                if (p.framed && !f.framed) b.setSpan(FrameMark(p.choiceColors[pv] ?: Color.WHITE), start, b.length, SPAN)
+                                if (p.framed && !f.framed) b.frame(start, b.length, p.choiceColors[pv] ?: Color.WHITE)
                             }
                     } else {
                         // il colore della voce scelta vale per tutto il campo, etichetta compresa
@@ -260,13 +260,19 @@ class Overlay private constructor(private val top: Strip?, private val bottom: S
                     }
                     if (f.framed) {
                         val c = b.getSpans(0, b.length, android.text.style.ForegroundColorSpan::class.java)
-                            .firstOrNull { b.getSpanStart(it) == 0 && b.getSpanEnd(it) == b.length }?.foregroundColor ?: Color.WHITE
-                        b.setSpan(FrameMark(c), 0, b.length, SPAN)
+                            .lastOrNull { b.getSpanStart(it) == 0 && b.getSpanEnd(it) == b.length }?.foregroundColor ?: Color.WHITE
+                        b.frame(0, b.length, c)
                     }
                     b
                 }
 
         private const val SPAN = android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+
+        /** Riquadro nel colore [color] con il testo in nero a contrasto. */
+        private fun android.text.SpannableStringBuilder.frame(start: Int, end: Int, color: Int) {
+            setSpan(FrameMark(color), start, end, SPAN)
+            setSpan(android.text.style.ForegroundColorSpan(Color.BLACK), start, end, SPAN)
+        }
 
         private fun android.text.SpannableStringBuilder.appendColored(text: String, color: Int?) {
             val start = length
