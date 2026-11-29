@@ -70,6 +70,8 @@ data class NoteField(
     val slot: Int = 0,
     /** In risalto sulla foto: più grande, in grassetto, giallo tuorlo. */
     val highlight: Boolean = false,
+    /** Colore del testo per voce di un campo a scelta (voce → colore ARGB); le voci assenti restano bianche. */
+    val choiceColors: Map<String, Int> = emptyMap(),
 ) {
     val auto: Boolean get() = kind.auto
     val options: List<String> get() = choices.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
@@ -184,18 +186,40 @@ class Overlay private constructor(private val top: Strip?, private val bottom: S
             fields.filter { it.pos.band == band && it.placed && it.id !in grouped(fields) }
                 .sortedWith(compareBy({ it.pos.ordinal }, { it.slot }))
                 .mapNotNull { f ->
-                    values[f.id]?.trim()?.takeIf { it.isNotEmpty() }?.let { v ->
-                        val text = if (f.showLabel && f.label.isNotBlank()) "${f.label.trim()}: $v" else v
-                        if (!f.highlight) text
-                        else android.text.SpannableString(text).apply {
-                            // in risalto: più grande, grassetto, giallo tuorlo
-                            val all = android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                            setSpan(android.text.style.RelativeSizeSpan(1.4f), 0, length, all)
-                            setSpan(android.text.style.StyleSpan(Typeface.BOLD), 0, length, all)
-                            setSpan(android.text.style.ForegroundColorSpan(YOLK), 0, length, all)
-                        }
+                    val v = values[f.id]?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                    val b = android.text.SpannableStringBuilder()
+                    if (f.showLabel && f.label.isNotBlank()) b.append("${f.label.trim()}: ")
+                    if (f.kind == FieldKind.COMBINED) {
+                        // catena: ogni campo a scelta porta il colore della sua voce
+                        f.parts.mapNotNull { id -> fields.firstOrNull { it.id == id } }
+                            .mapNotNull { p -> values[p.id]?.trim()?.takeIf { it.isNotEmpty() }?.let { p to it } }
+                            .forEachIndexed { i, (p, pv) ->
+                                if (i > 0) b.append(f.separator)
+                                b.appendColored(pv, p.choiceColors[pv])
+                            }
+                    } else {
+                        // il colore della voce scelta vale per tutto il campo, etichetta compresa
+                        val color = f.choiceColors[v]
+                        b.append(v)
+                        if (color != null) b.setSpan(android.text.style.ForegroundColorSpan(color), 0, b.length, SPAN)
                     }
+                    if (f.highlight) {
+                        // in risalto: più grande e grassetto; giallo tuorlo se la voce non ha un suo colore
+                        b.setSpan(android.text.style.RelativeSizeSpan(1.4f), 0, b.length, SPAN)
+                        b.setSpan(android.text.style.StyleSpan(Typeface.BOLD), 0, b.length, SPAN)
+                        if (b.getSpans(0, b.length, android.text.style.ForegroundColorSpan::class.java).isEmpty())
+                            b.setSpan(android.text.style.ForegroundColorSpan(YOLK), 0, b.length, SPAN)
+                    }
+                    b
                 }
+
+        private const val SPAN = android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+
+        private fun android.text.SpannableStringBuilder.appendColored(text: String, color: Int?) {
+            val start = length
+            append(text)
+            if (color != null) setSpan(android.text.style.ForegroundColorSpan(color), start, length, SPAN)
+        }
 
         private fun List<CharSequence>.joinSpans(sep: String): CharSequence =
             android.text.SpannableStringBuilder().also { b -> forEachIndexed { i, t -> if (i > 0) b.append(sep); b.append(t) } }

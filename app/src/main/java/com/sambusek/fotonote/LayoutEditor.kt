@@ -1,5 +1,7 @@
 package com.sambusek.fotonote
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -211,8 +213,61 @@ private fun ChoiceEditor(f: NoteField, onChange: (NoteField) -> Unit) {
     CompactField(f.choices, { onChange(f.copy(choices = it)) }, "Voci separate da virgola, es. P3, P4, P5", singleLine = false, maxHeight = 96.dp)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Caption(if (f.options.isEmpty()) "Nessuna voce" else "${f.options.size} voci", Modifier.weight(1f))
-        if (f.options.isNotEmpty()) BarAction("Svuota", { onChange(f.copy(choices = "")) })
+        if (f.options.isNotEmpty()) BarAction("Svuota", { onChange(f.copy(choices = "", choiceColors = emptyMap())) })
         BarAction("Importa da file…", { importer.launch(ChoiceImport.MIME_TYPES) })
+    }
+    if (f.options.isNotEmpty()) ChoiceColors(f, onChange)
+}
+
+/** Colori di stampa disponibili per le voci. */
+private val PRINT_COLORS = listOf(
+    "Bianco" to 0xFFFFFFFF.toInt(), "Verde" to 0xFF4CD964.toInt(), "Giallo" to 0xFFFFD60A.toInt(),
+    "Arancio" to 0xFFFF9F0A.toInt(), "Rosso" to 0xFFFF453A.toInt(), "Azzurro" to 0xFF5AC8FA.toInt(),
+    "Blu" to 0xFF4D7CFF.toInt(), "Viola" to 0xFFBF5AF2.toInt(), "Grigio" to 0xFF9A9A9A.toInt(),
+)
+
+/** Colore del testo sulla foto per ogni voce: si tocca il pallino e si sceglie. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChoiceColors(f: NoteField, onChange: (NoteField) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Caption(
+            if (f.choiceColors.isEmpty()) "Colori delle voci: tutte bianche"
+            else "Colori delle voci: " + f.options.filter { it in f.choiceColors }.size + " colorate",
+            Modifier.weight(1f),
+        )
+        BarAction(if (open) "Chiudi" else "Colori…", { open = !open })
+    }
+    if (!open) return
+    Caption("Il testo stampato sulla foto prende il colore della voce scelta.")
+    for (o in f.options) {
+        var menu by remember(o) { mutableStateOf(false) }
+        val col = f.choiceColors[o] ?: PRINT_COLORS.first().second
+        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box {
+                Box(
+                    Modifier.size(28.dp).clip(CircleShape).background(Color(0xFF222222)).clickable { menu = true },
+                    contentAlignment = Alignment.Center,
+                ) { Box(Modifier.size(18.dp).clip(CircleShape).background(Color(col))) }
+                DropdownMenu(menu, { menu = false }) {
+                    for ((name, c) in PRINT_COLORS) DropdownMenuItem(
+                        leadingIcon = { Box(Modifier.size(18.dp).clip(CircleShape).background(Color(0xFF222222)).padding(3.dp).clip(CircleShape).background(Color(c))) },
+                        text = { Text(name) },
+                        onClick = {
+                            menu = false
+                            // bianco = nessun colore particolare
+                            onChange(f.copy(choiceColors = if (c == PRINT_COLORS.first().second) f.choiceColors - o else f.choiceColors + (o to c)))
+                        },
+                    )
+                }
+            }
+            // anteprima su fondo nero, come sulla foto
+            Text(
+                o, color = Color(col), style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(start = 10.dp).clip(RoundedCornerShape(4.dp)).background(Color.Black).padding(horizontal = 8.dp, vertical = 3.dp),
+            )
+        }
     }
 }
 
