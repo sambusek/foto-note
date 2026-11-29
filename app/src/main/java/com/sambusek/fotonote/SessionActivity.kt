@@ -817,7 +817,8 @@ private fun OrderDialog(s: Session, r: Release, pdf: Boolean, onConfirm: (PhotoO
                                 Caption("${list.count { it.src !in skip }}/${list.size}")
                             }
                         }
-                        items(list, key = { it.src }) { item ->
+                        items(count = list.size, key = { list[it].src }) { idx ->
+                            val item = list[idx]
                             val on = item.src !in skip
                             Row(
                                 Modifier.fillMaxWidth().clickable { if (on) skip.add(item.src) else skip.remove(item.src) }
