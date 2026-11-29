@@ -70,8 +70,12 @@ class EditorActivity : ComponentActivity() {
 
     companion object {
         /** [sessionId]: il sopralluogo da cui si apre la foto (anche se in pausa). */
-        fun intent(c: Context, uri: Uri, sessionId: String? = null): Intent =
-            Intent(c, EditorActivity::class.java).setData(uri).apply { if (sessionId != null) putExtra("session", sessionId) }
+        fun intent(c: Context, uri: Uri, sessionId: String? = null, only: List<Uri>? = null): Intent =
+            Intent(c, EditorActivity::class.java).setData(uri).apply {
+                if (sessionId != null) putExtra("session", sessionId)
+                // si scorrono solo queste foto (es. quelle rimaste senza numero)
+                if (only != null) putStringArrayListExtra("only", ArrayList(only.map { it.toString() }))
+            }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -88,8 +92,9 @@ class EditorActivity : ComponentActivity() {
             }
             // le foto della sessione, per passare dall'una all'altra senza uscire
             val list = remember {
+                val only = intent.getStringArrayListExtra("only")?.toSet()
                 session?.let { s -> SessionStore.photos(this, s).map { it.uri }.filter { it.toString() !in s.excluded } }
-                    .orEmpty()
+                    .orEmpty().filter { only == null || it.toString() in only }
             }
             var current by remember { mutableStateOf(uri) }
             val index = list.indexOfFirst { it.toString() == current.toString() }

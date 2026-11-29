@@ -491,6 +491,16 @@ object SessionStore {
         return s.copy(fields = fs).also { save(c, it) }
     }
 
+    /** Foto del sopralluogo (non escluse) con un campo progressivo ancora vuoto. */
+    fun missingNumbers(c: Context, s: Session): List<Uri> {
+        val ids = s.fields.filter { it.kind == FieldKind.COUNTER }.map { it.id }
+        if (ids.isEmpty()) return emptyList()
+        return photos(c, s).map { it.uri }.filter { it.toString() !in s.excluded }.filter { u ->
+            val v = AnnotationStore.load(c, u)?.values.orEmpty()
+            ids.any { v[it].isNullOrBlank() }
+        }
+    }
+
     /** Numeri già assegnati nei campi progressivi, sulle foto della sessione diverse da [except]: campo → numeri. */
     fun usedNumbers(c: Context, s: Session, except: Uri): Map<String, Set<Int>> {
         val ids = s.fields.filter { it.kind == FieldKind.COUNTER }.map { it.id }

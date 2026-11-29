@@ -181,6 +181,14 @@ private fun StagingScreen(s: Session, tick: MutableIntState, onClose: () -> Unit
     var askClose by remember { mutableStateOf(false) }
     var askDiscard by remember { mutableStateOf(false) }
     var askVersion by remember { mutableStateOf(false) }
+    // prima di emettere o consolidare: le foto rimaste senza numero progressivo
+    var missing by remember { mutableStateOf<Pair<List<Uri>, Boolean>?>(null) }  // foto, true = consolidamento
+    fun checkThen(closing: Boolean) {
+        scope.launch {
+            val m = withContext(Dispatchers.IO) { SessionStore.missingNumbers(ctx, s) }
+            if (m.isEmpty()) { if (closing) askClose = true else askVersion = true } else missing = m to closing
+        }
+    }
     var editNote by remember { mutableStateOf(false) }
     var showReleases by remember { mutableStateOf(false) }
 
@@ -262,6 +270,18 @@ private fun StagingScreen(s: Session, tick: MutableIntState, onClose: () -> Unit
         onConfirm = { SessionStore.save(ctx, s.copy(generalNote = it)); editNote = false; refresh() },
         onDismiss = { editNote = false },
     )
+
+    missing?.let { (list, closing) ->
+        MissingNumbersDialog(
+            list.size, "in questo sopralluogo", "",
+            onReview = {
+                missing = null
+                ctx.startActivity(EditorActivity.intent(ctx, list.first(), s.id, list))
+            },
+            onGo = { missing = null; if (closing) askClose = true else askVersion = true },
+            onDismiss = { missing = null },
+        )
+    }
 
     if (askVersion) ConfirmDialog(
         title = "Emettere la versione ${s.nextVersion}?",
@@ -388,8 +408,8 @@ private fun StagingScreen(s: Session, tick: MutableIntState, onClose: () -> Unit
             if (!selecting) Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                 Caption("Tocca una foto per annotarla, tienila premuta per escluderla.")
                 Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppButton("Emetti versione", { askVersion = true }, Modifier.weight(1f), enabled = included > 0)
-                    AppButton("Consolida definitivo", { askClose = true }, Modifier.weight(1f), primary = true)
+                    AppButton("Emetti versione", { checkThen(false) }, Modifier.weight(1f), enabled = included > 0)
+                    AppButton("Consolida definitivo", { checkThen(true) }, Modifier.weight(1f), primary = true)
                 }
             }
         },
@@ -657,6 +677,22 @@ private fun rememberExport(s: Session): (Release, Boolean) -> Unit {
         )
     }
 
+    // prima dell'esportazione: foto della versione senza numero progressivo
+    var missingFor by remember { mutableStateOf<Triple<Release, Boolean, List<SessionItem>>?>(null) }
+    missingFor?.let { (r, pdf, list) ->
+        val now = SessionStore.get(ctx, s.id) ?: s
+        MissingNumbersDialog(
+            list.size, "in questa versione",
+            if (now.open) " Se le correggi, emetti poi una nuova versione per esportarle con il numero." else "",
+            onReview = if (!now.open) null else ({
+                missingFor = null
+                val uris = list.map { Uri.parse(it.src) }
+                ctx.startActivity(EditorActivity.intent(ctx, uris.first(), s.id, uris))
+            }),
+            onGo = { missingFor = null; orderFor = r to pdf },
+            onDismiss = { missingFor = null },
+        )
+    }
     orderFor?.let { (r, pdf) ->
         OrderDialog(
             SessionStore.get(ctx, s.id) ?: s, r, pdf,
@@ -676,7 +712,11 @@ private fun rememberExport(s: Session): (Release, Boolean) -> Unit {
             onDismiss = { zipFor = null },
         )
     }
-    return { r, pdf -> orderFor = r to pdf }
+    return { r, pdf ->
+        val ids = (SessionStore.get(ctx, s.id) ?: s).fields.filter { it.kind == FieldKind.COUNTER }.map { it.id }
+        val list = r.items.filter { item -> ids.any { item.values[it].isNullOrBlank() } }
+        if (list.isEmpty()) orderFor = r to pdf else missingFor = Triple(r, pdf, list)
+    }
 }
 
 /** Sceglie come chiamare i file nello ZIP, con segnaposto e anteprima. */
@@ -769,6 +809,23 @@ private fun PresetDialog(
     )
 }
 
+
+/** Avviso: [count] foto senza numero progressivo, con la possibilità di rivederle. */
+@Composable
+private fun MissingNumbersDialog(count: Int, what: String, extra: String, onReview: (() -> Unit)?, onGo: () -> Unit, onDismiss: () -> Unit) =
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(12.dp),
+        title = { Text(if (count == 1) "1 foto senza numero" else "$count foto senza numero") },
+        text = { Text("Il numero progressivo non è stato assegnato a ${if (count == 1) "una foto" else "$count foto"} $what.$extra") },
+        confirmButton = {
+            Row {
+                TextButton(onGo) { Text("Procedi comunque") }
+                if (onReview != null) TextButton(onReview) { Text("Rivedi") }
+            }
+        },
+        dismissButton = { TextButton(onDismiss) { Text("Annulla") } },
+    )
 
 /** Ordine delle foto nel report e nello ZIP: di scatto, per campi o a mano. */
 @OptIn(ExperimentalLayoutApi::class)
