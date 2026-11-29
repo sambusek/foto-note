@@ -68,8 +68,10 @@ data class NoteField(
     val placed: Boolean = true,
     /** Ordine nella casella del layout (una riga per elemento). */
     val slot: Int = 0,
-    /** In risalto sulla foto: più grande, in grassetto, giallo tuorlo. */
+    /** In risalto sulla foto: più grande, in grassetto, nel colore [highlightColor]. */
     val highlight: Boolean = false,
+    /** Colore del testo in risalto (ARGB); null = giallo tuorlo. */
+    val highlightColor: Int? = null,
     /** Colore del testo per voce di un campo a scelta (voce → colore ARGB); le voci assenti restano bianche. */
     val choiceColors: Map<String, Int> = emptyMap(),
 ) {
@@ -179,7 +181,7 @@ class Overlay private constructor(private val top: Strip?, private val bottom: S
 
     companion object {
         /** Giallo tuorlo dei campi in risalto. */
-        private const val YOLK = 0xFFFFB81C.toInt()
+        const val YOLK = 0xFFFFB81C.toInt()
 
         private fun lines(band: FieldPos, fields: List<NoteField>, values: Map<String, String>): List<CharSequence> =
             // i campi uniti in una catena si stampano solo dentro la catena; quelli fuori dal layout mai
@@ -208,7 +210,7 @@ class Overlay private constructor(private val top: Strip?, private val bottom: S
                         b.setSpan(android.text.style.RelativeSizeSpan(1.4f), 0, b.length, SPAN)
                         b.setSpan(android.text.style.StyleSpan(Typeface.BOLD), 0, b.length, SPAN)
                         if (b.getSpans(0, b.length, android.text.style.ForegroundColorSpan::class.java).isEmpty())
-                            b.setSpan(android.text.style.ForegroundColorSpan(YOLK), 0, b.length, SPAN)
+                            b.setSpan(android.text.style.ForegroundColorSpan(f.highlightColor ?: YOLK), 0, b.length, SPAN)
                     }
                     b
                 }

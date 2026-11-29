@@ -171,6 +171,7 @@ internal fun NoteField.toJson() = JSONObject()
     .put("kind", kind.name).put("text", text).put("choices", choices)
     .put("parts", JSONArray(parts)).put("separator", separator)
     .put("placed", placed).put("slot", slot).put("highlight", highlight)
+    .apply { highlightColor?.let { put("highlightColor", it) } }
     .put("choiceColors", JSONObject().also { o -> choiceColors.forEach { (k, v) -> o.put(k, v) } })
 
 /**
@@ -199,6 +200,7 @@ internal fun fieldFromJson(x: JSONObject): NoteField {
         placed = x.optBoolean("placed", true),
         slot = x.optInt("slot", 0),
         highlight = x.optBoolean("highlight", false),
+        highlightColor = if (x.has("highlightColor")) x.getInt("highlightColor") else null,
         choiceColors = x.optJSONObject("choiceColors")?.let { o -> o.keys().asSequence().associateWith { o.getInt(it) } }.orEmpty(),
     )
 }

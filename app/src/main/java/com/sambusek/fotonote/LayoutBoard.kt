@@ -114,6 +114,7 @@ object LayoutOps {
     fun saveChain(
         fs: List<NoteField>, chainId: String?, name: String, parts: List<String>, separator: String, band: FieldPos,
         highlight: Boolean = false,
+        highlightColor: Int? = null,
     ): List<NoteField> {
         val old = chainId?.let { id -> fs.firstOrNull { it.id == id } }
         var l = fs
@@ -123,14 +124,14 @@ object LayoutOps {
             val chain = NoteField(
                 System.nanoTime().toString(), name.trim().ifEmpty { "Codice" }, band, showLabel = false,
                 kind = FieldKind.COMBINED, parts = parts, separator = separator, placed = true, slot = nextSlot(l, band),
-                highlight = highlight,
+                highlight = highlight, highlightColor = highlightColor,
             )
             l = l + chain
         } else {
             val moved = old.pos != band
             l = update(l, old.id) {
                 it.copy(label = name.trim().ifEmpty { "Codice" }, parts = parts, separator = separator, pos = band,
-                    placed = true, slot = if (moved) nextSlot(l, band) else it.slot, highlight = highlight)
+                    placed = true, slot = if (moved) nextSlot(l, band) else it.slot, highlight = highlight, highlightColor = highlightColor)
             }
             var next = nextSlot(l, band)
             for (gone in old.parts - parts.toSet()) l = update(l, gone) { it.copy(placed = true, pos = band, slot = next++) }
@@ -173,7 +174,7 @@ fun LayoutBoard(fields: SnapshotStateList<NoteField>) {
                     .widthIn(max = 260.dp)
                     .clip(RoundedCornerShape(50))
                     .background(if (chain) cs.primary else if (f.auto) cs.secondaryContainer else cs.primaryContainer)
-                    .then(if (f.highlight) Modifier.border(2.dp, Color(0xFFFFB81C), RoundedCornerShape(50)) else Modifier)
+                    .then(if (f.highlight) Modifier.border(2.dp, Color(f.highlightColor ?: Overlay.YOLK), RoundedCornerShape(50)) else Modifier)
                     .clickable { menu = true }
                     .padding(horizontal = 12.dp, vertical = 7.dp),
             )
@@ -260,7 +261,7 @@ fun LayoutBoard(fields: SnapshotStateList<NoteField>) {
         }
         ChainDialog(
             chain, candidates, ::name,
-            onSave = { label, parts, sep, band, hl -> apply(LayoutOps.saveChain(fields, chain?.id, label, parts, sep, band, hl)); chainEdit = null },
+            onSave = { label, parts, sep, band, hl, hc -> apply(LayoutOps.saveChain(fields, chain?.id, label, parts, sep, band, hl, hc)); chainEdit = null },
             onDissolve = chain?.let { c -> { apply(LayoutOps.dissolve(fields, c.id)); chainEdit = null } },
             onDismiss = { chainEdit = null },
         )
@@ -274,7 +275,7 @@ private fun ChainDialog(
     chain: NoteField?,
     candidates: List<NoteField>,
     name: (NoteField) -> String,
-    onSave: (label: String, parts: List<String>, separator: String, band: FieldPos, highlight: Boolean) -> Unit,
+    onSave: (label: String, parts: List<String>, separator: String, band: FieldPos, highlight: Boolean, highlightColor: Int?) -> Unit,
     onDissolve: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
@@ -283,6 +284,7 @@ private fun ChainDialog(
     var sep by remember { mutableStateOf(chain?.separator ?: "_") }
     var band by remember { mutableStateOf(chain?.pos?.band ?: FieldPos.BOTTOM) }
     var highlight by remember { mutableStateOf(chain?.highlight ?: false) }
+    var highlightColor by remember { mutableStateOf(chain?.highlightColor) }
     val order = remember { mutableStateListOf<String>().apply { addAll(chain?.parts.orEmpty()) } }
     fun f(id: String) = candidates.firstOrNull { it.id == id }
 
@@ -323,7 +325,11 @@ private fun ChainDialog(
                     FilterChip(selected = band == FieldPos.BOTTOM, onClick = { band = FieldPos.BOTTOM }, label = { Text("Inferiore") })
                 }
                 CompactField(label, { label = it }, "Nome della catena (per lo ZIP), es. Codice")
-                SwitchRow("In risalto: più grande, grassetto, giallo", highlight, { highlight = !highlight })
+                SwitchRow("In risalto: più grande e grassetto", highlight, { highlight = !highlight })
+                if (highlight) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Caption("Colore del risalto", Modifier.weight(1f))
+                    ColorDot(highlightColor ?: Overlay.YOLK) { highlightColor = it }
+                }
                 if (order.size >= 2) Text(
                     "Sulla foto: " + order.mapNotNull { f(it) }.joinToString(sep) { name(it) },
                     style = MaterialTheme.typography.bodyMedium, color = cs.primary,
@@ -331,7 +337,7 @@ private fun ChainDialog(
             }
         },
         confirmButton = {
-            TextButton({ onSave(label, order.toList(), sep, band, highlight) }, enabled = order.size >= 2) { Text("Salva") }
+            TextButton({ onSave(label, order.toList(), sep, band, highlight, highlightColor) }, enabled = order.size >= 2) { Text("Salva") }
         },
         dismissButton = {
             Row {

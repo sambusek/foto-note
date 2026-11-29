@@ -188,7 +188,11 @@ private fun FieldEditor(
         }
         // con l'etichetta: "Piano: 3"; senza: solo "3" (vale quando il campo si stampa da solo)
         SwitchRow("Mostra l'etichetta prima del testo", f.showLabel, { onChange(f.copy(showLabel = !f.showLabel)) })
-        SwitchRow("In risalto: più grande, grassetto, giallo", f.highlight, { onChange(f.copy(highlight = !f.highlight)) })
+        SwitchRow("In risalto: più grande e grassetto", f.highlight, { onChange(f.copy(highlight = !f.highlight)) })
+        if (f.highlight) Row(verticalAlignment = Alignment.CenterVertically) {
+            Caption("Colore del risalto", Modifier.weight(1f))
+            ColorDot(f.highlightColor ?: Overlay.YOLK) { onChange(f.copy(highlightColor = it)) }
+        }
     }
 }
 
@@ -219,9 +223,9 @@ private fun ChoiceEditor(f: NoteField, onChange: (NoteField) -> Unit) {
     if (f.options.isNotEmpty()) ChoiceColors(f, onChange)
 }
 
-/** Colori di stampa disponibili per le voci. */
-private val PRINT_COLORS = listOf(
-    "Bianco" to 0xFFFFFFFF.toInt(), "Verde" to 0xFF4CD964.toInt(), "Giallo" to 0xFFFFD60A.toInt(),
+/** Colori di stampa disponibili (testo bianco su fascia nera). */
+val PRINT_COLORS = listOf(
+    "Bianco" to 0xFFFFFFFF.toInt(), "Giallo tuorlo" to 0xFFFFB81C.toInt(), "Verde" to 0xFF4CD964.toInt(), "Giallo" to 0xFFFFD60A.toInt(),
     "Arancio" to 0xFFFF9F0A.toInt(), "Rosso" to 0xFFFF453A.toInt(), "Azzurro" to 0xFF5AC8FA.toInt(),
     "Blu" to 0xFF4D7CFF.toInt(), "Viola" to 0xFFBF5AF2.toInt(), "Grigio" to 0xFF9A9A9A.toInt(),
 )
@@ -415,4 +419,32 @@ fun MultiTextDialog(
         confirmButton = { TextButton({ onConfirm(target, text.trim()) }) { Text("Applica") } },
         dismissButton = { TextButton(onDismiss) { Text("Annulla") } },
     )
+}
+
+
+/** Pallino del colore di stampa: toccandolo si sceglie dalla tavolozza. */
+@Composable
+fun ColorDot(color: Int, onPick: (Int) -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier.clip(RoundedCornerShape(6.dp)).clickable { menu = true }.padding(horizontal = 6.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(26.dp).clip(CircleShape).background(Color(0xFF222222)), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(16.dp).clip(CircleShape).background(Color(color)))
+            }
+            Text(
+                PRINT_COLORS.firstOrNull { it.second == color }?.first ?: "Personalizzato",
+                style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 6.dp),
+            )
+        }
+        DropdownMenu(menu, { menu = false }) {
+            for ((name, c) in PRINT_COLORS) DropdownMenuItem(
+                leadingIcon = { Box(Modifier.size(18.dp).clip(CircleShape).background(Color(0xFF222222)).padding(3.dp).clip(CircleShape).background(Color(c))) },
+                text = { Text(name) },
+                onClick = { menu = false; onPick(c) },
+            )
+        }
+    }
 }
