@@ -1,5 +1,6 @@
 package com.sambusek.fotonote
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.animation.core.LinearOutSlowInEasing
