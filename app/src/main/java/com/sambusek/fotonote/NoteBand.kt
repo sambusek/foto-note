@@ -78,8 +78,10 @@ data class NoteField(
     val highlightColor: Int? = null,
     /** Colore del testo per voce di un campo a scelta (voce → colore ARGB); le voci assenti restano bianche. */
     val choiceColors: Map<String, Int> = emptyMap(),
-    /** Cifre di un [FieldKind.COUNTER]: 3 → 001. */
-    val digits: Int = 3,
+    /** Cifre di un [FieldKind.COUNTER] (2 → 01); crescono da sole quando i numeri superano 99, 999… */
+    val digits: Int = 2,
+    /** Cornice dagli angoli smussati attorno al campo sulla foto. */
+    val framed: Boolean = false,
 ) {
     val auto: Boolean get() = kind.auto
     /** Il numero [n] scritto con le cifre del campo. */
@@ -93,11 +95,13 @@ object AutoFields {
         fields: List<NoteField>, values: Map<String, String>, sessionName: String, takenMillis: Long,
         userName: String,
     ): Map<String, String> {
-        if (fields.none { it.auto }) return values
+        if (fields.none { it.auto || it.kind == FieldKind.COUNTER }) return values
         val out = values.toMutableMap()
         val date = java.util.Date(takenMillis)
         for (f in fields) when (f.kind) {
-            FieldKind.INPUT, FieldKind.CHOICE, FieldKind.COUNTER -> {}
+            FieldKind.INPUT, FieldKind.CHOICE -> {}
+            // sempre con le cifre attuali del campo, anche se il numero era stato salvato con meno cifre
+            FieldKind.COUNTER -> values[f.id]?.trim()?.toIntOrNull()?.let { out[f.id] = f.number(it) }
             FieldKind.DATE -> out[f.id] = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.ITALY).format(date)
             FieldKind.TIME -> out[f.id] = java.text.SimpleDateFormat("HH:mm", java.util.Locale.ITALY).format(date)
             FieldKind.SESSION -> out[f.id] = sessionName
@@ -118,11 +122,15 @@ object AutoFields {
  * angolo sinistro (20%), banda centrale (60%), angolo destro (20%).
  * Il testo è bianco, di dimensione proporzionale alla foto.
  */
+/** Segna il tratto di testo da incorniciare, nel colore del testo. */
+class FrameMark(val color: Int)
+
 class Strip private constructor(
     private val cells: List<Pair<Float, StaticLayout>>, // x di partenza e testo
     private val pad: Float,
     private val width: Int,
     val height: Int,
+    private val textSize: Float,
 ) {
     fun draw(canvas: Canvas, top: Float) {
         canvas.drawRect(0f, top, width.toFloat(), top + height, BG)
@@ -130,7 +138,34 @@ class Strip private constructor(
             canvas.save()
             canvas.translate(x, top + pad)
             layout.draw(canvas)
+            drawFrames(canvas, layout)
             canvas.restore()
+        }
+    }
+
+    /** Cornici dagli angoli smussati attorno ai tratti segnati con [FrameMark], riga per riga. */
+    private fun drawFrames(canvas: Canvas, layout: StaticLayout) {
+        val text = layout.text as? android.text.Spanned ?: return
+        val marks = text.getSpans(0, text.length, FrameMark::class.java)
+        if (marks.isEmpty()) return
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = textSize * 0.09f }
+        val hx = textSize * 0.35f
+        val r = textSize * 0.3f
+        for (m in marks) {
+            p.color = m.color
+            val s = text.getSpanStart(m)
+            val e = text.getSpanEnd(m)
+            for (line in layout.getLineForOffset(s)..layout.getLineForOffset(e)) {
+                val a = maxOf(s, layout.getLineStart(line))
+                val b = minOf(e, layout.getLineEnd(line))
+                if (b <= a) continue
+                val x1 = layout.getPrimaryHorizontal(a)
+                val x2 = if (b == layout.getLineEnd(line) && b > a) layout.getLineRight(line) else layout.getPrimaryHorizontal(b)
+                val t = layout.getLineTop(line).toFloat()
+                val base = layout.getLineBaseline(line).toFloat()
+                val bottom = base + (layout.getLineBottom(line) - base) * 0.55f
+                canvas.drawRoundRect(x1 - hx, t + textSize * 0.02f, x2 + hx, bottom, r, r, p)
+            }
         }
     }
 
@@ -164,7 +199,7 @@ class Strip private constructor(
                     .build()
             }
             val h = (cells.maxOf { it.second.height } + 2 * pad).toInt()
-            return Strip(cells, pad, imageWidth, h)
+            return Strip(cells, pad, imageWidth, h, paint.textSize)
         }
     }
 }
@@ -205,7 +240,10 @@ class Overlay private constructor(private val top: Strip?, private val bottom: S
                             .mapNotNull { p -> values[p.id]?.trim()?.takeIf { it.isNotEmpty() }?.let { p to it } }
                             .forEachIndexed { i, (p, pv) ->
                                 if (i > 0) b.append(f.separator)
+                                val start = b.length
                                 b.appendColored(pv, p.choiceColors[pv])
+                                // un campo con cornice resta incorniciato anche dentro la catena
+                                if (p.framed && !f.framed) b.setSpan(FrameMark(p.choiceColors[pv] ?: Color.WHITE), start, b.length, SPAN)
                             }
                     } else {
                         // il colore della voce scelta vale per tutto il campo, etichetta compresa
@@ -219,6 +257,11 @@ class Overlay private constructor(private val top: Strip?, private val bottom: S
                         b.setSpan(android.text.style.StyleSpan(Typeface.BOLD), 0, b.length, SPAN)
                         if (b.getSpans(0, b.length, android.text.style.ForegroundColorSpan::class.java).isEmpty())
                             b.setSpan(android.text.style.ForegroundColorSpan(f.highlightColor ?: YOLK), 0, b.length, SPAN)
+                    }
+                    if (f.framed) {
+                        val c = b.getSpans(0, b.length, android.text.style.ForegroundColorSpan::class.java)
+                            .firstOrNull { b.getSpanStart(it) == 0 && b.getSpanEnd(it) == b.length }?.foregroundColor ?: Color.WHITE
+                        b.setSpan(FrameMark(c), 0, b.length, SPAN)
                     }
                     b
                 }

@@ -205,7 +205,7 @@ internal fun NoteField.toJson() = JSONObject()
     .put("placed", placed).put("slot", slot).put("highlight", highlight)
     .apply { highlightColor?.let { put("highlightColor", it) } }
     .put("choiceColors", JSONObject().also { o -> choiceColors.forEach { (k, v) -> o.put(k, v) } })
-    .put("digits", digits)
+    .put("digits", digits).put("framed", framed)
 
 /**
  * Layout delle versioni precedenti, con gli angoli: sinistra, centro e destra finiscono
@@ -235,7 +235,8 @@ internal fun fieldFromJson(x: JSONObject): NoteField {
         highlight = x.optBoolean("highlight", false),
         highlightColor = if (x.has("highlightColor")) x.getInt("highlightColor") else null,
         choiceColors = x.optJSONObject("choiceColors")?.let { o -> o.keys().asSequence().associateWith { o.getInt(it) } }.orEmpty(),
-        digits = x.optInt("digits", 3),
+        digits = x.optInt("digits", 2),
+        framed = x.optBoolean("framed", false),
     )
 }
 
@@ -456,6 +457,18 @@ object SessionStore {
         val manual = s.photoOrder.manual.filter { it != n }.map { if (it == o) n else it }
         val pins = s.pins.toMutableMap().apply { remove(o)?.let { p -> if (n !in this) put(n, p) } }
         save(c, s.copy(extra = extra, removed = removed, excluded = excluded, pins = pins, photoOrder = s.photoOrder.copy(manual = manual)))
+    }
+
+    /** Allunga le cifre dei campi progressivi quando un numero le supera (es. 100 con 2 cifre → 3); si applica a tutte le foto. */
+    fun growCounters(c: Context, id: String, values: Map<String, String>): Session? {
+        val s = get(c, id) ?: return null
+        var changed = false
+        val fs = s.fields.map { f ->
+            val len = values[f.id]?.trim()?.toIntOrNull()?.toString()?.length ?: 0
+            if (f.kind == FieldKind.COUNTER && len > f.digits) { changed = true; f.copy(digits = len) } else f
+        }
+        if (!changed) return null
+        return s.copy(fields = fs).also { save(c, it) }
     }
 
     /** Numeri già assegnati nei campi progressivi, sulle foto della sessione diverse da [except]: campo → numeri. */

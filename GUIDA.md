@@ -73,7 +73,7 @@ Il testo e i campi finiscono in bianco su una fascia nera aggiunta sopra o sotto
 
 Il layout decide quali campi si compilano e dove si stampano sulle foto. Lo imposti per ogni sopralluogo da ⋮ › **Campi e layout…**; un template lo prepara una volta per tutti i sopralluoghi simili. La schermata ha due pagine.
 
-**Campi: cosa si compila.** Per ogni campo scegli tipo e nome, le voci se è un elenco, se stampare l'etichetta prima del valore e se metterlo **in risalto**: sulla foto esce più grande, in grassetto e nel colore che scegli (giallo tuorlo se non ne scegli un altro), utile per far saltare all'occhio un dato in una raccolta di foto. Anche una catena può essere in risalto. Per i campi a **scelta**, con **Colori…** dai un colore a ogni voce: sulla foto il testo prende il colore della voce scelta (es. Trasloco: verde «deposito», giallo «consegna a Living», rosso «smaltimento», bianco «non si sposta»), anche dentro una catena. Le frecce danno l'ordine nel pannello dell'editor.
+**Campi: cosa si compila.** Per ogni campo scegli tipo e nome, le voci se è un elenco, se stampare l'etichetta prima del valore e se metterlo **in risalto**: sulla foto esce più grande, in grassetto e nel colore che scegli (giallo tuorlo se non ne scegli un altro), utile per far saltare all'occhio un dato in una raccolta di foto. Anche una catena può essere in risalto. Con **Con cornice** il campo si stampa dentro un riquadro dagli angoli smussati, nel colore del suo testo: utile per distinguere un dato come il numero del cespite, anche quando è dentro una catena. Per i campi a **scelta**, con **Colori…** dai un colore a ogni voce: sulla foto il testo prende il colore della voce scelta (es. Trasloco: verde «deposito», giallo «consegna a Living», rosso «smaltimento», bianco «non si sposta»), anche dentro una catena. Le frecce danno l'ordine nel pannello dell'editor.
 
 | Tipo di campo | Cosa contiene | Esempio |
 | --- | --- | --- |
@@ -82,7 +82,7 @@ Il layout decide quali campi si compilano e dove si stampano sulle foto. Lo impo
 | Data, Ora | Riempiti da soli con il momento dello scatto | 17/11/2026 |
 | Sopralluogo, Utente | Riempiti da soli con il nome del sopralluogo e il tuo | 261118 SAL |
 | Fisso | Stesso testo su tutte le foto | Committente |
-| Numero progressivo | Un numero che assegni tu, con le cifre scelte (00, 000…); nell'editor **Assegna 004** dà il primo libero e un numero già usato in un'altra foto del sopralluogo non si può salvare | Cespite: 001, 002 |
+| Numero progressivo | Un numero che assegni tu, con le cifre minime scelte (01, 001…) che crescono da sole su tutte le foto quando superi 99, 999…; nell'editor **Assegna 004** dà il primo libero e un numero già usato in un'altra foto del sopralluogo non si può salvare | Cespite: 001, 002 |
 
 **Layout: dove si stampa.** I campi sono etichette nella **banda superiore** o in quella **inferiore**, aggiunte sopra e sotto la foto. In ogni banda si stampano in fila, separate da un punto; la nota della foto va a capo nella banda inferiore. Tocca un'etichetta per scegliere:
 

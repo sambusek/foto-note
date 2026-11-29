@@ -135,7 +135,7 @@ private fun EditorScreen(
     val scope = rememberCoroutineScope()
     val ink = remember { InkState() }
     val staging = session != null
-    val fields = session?.fields.orEmpty()
+    var fields by remember { mutableStateOf(session?.fields.orEmpty()) }
     val inputFields = fields.filter { !it.auto }
 
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -169,7 +169,9 @@ private fun EditorScreen(
             Toast.makeText(ctx, it, Toast.LENGTH_LONG).show()
             return false
         }
-        for (f in counters) values[f.id]?.trim()?.toIntOrNull()?.let { values[f.id] = f.number(it) }
+        // oltre 99, 999…: il campo prende una cifra in più, per tutte le foto
+        if (session != null) SessionStore.growCounters(ctx, session.id, values.toMap())?.let { fields = it.fields }
+        for (f in fields.filter { it.kind == FieldKind.COUNTER }) values[f.id]?.trim()?.toIntOrNull()?.let { values[f.id] = f.number(it) }
         return true
     }
 
@@ -203,7 +205,10 @@ private fun EditorScreen(
                 ink.restore(saved.strokes, saved.pad)
                 note = saved.note; savedNote = saved.note
                 values.putAll(saved.values)
-                savedValues = (preset + saved.values).filterValues { it.isNotBlank() }
+                // i numeri progressivi con le cifre attuali del campo
+                for (f in counters) saved.values[f.id]?.trim()?.toIntOrNull()?.let { values[f.id] = f.number(it) }
+                savedValues = (preset + saved.values + counters.mapNotNull { f -> values[f.id]?.let { f.id to it } })
+                    .filterValues { it.isNotBlank() }
                 if (saved.note.isNotBlank()) textsOpen = true
             }
             if (session != null && session.fields.any { it.kind == FieldKind.COUNTER }) {

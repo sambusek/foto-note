@@ -185,7 +185,7 @@ private fun FieldEditor(
             FieldKind.CHOICE -> ChoiceEditor(f, onChange)
             FieldKind.FIXED -> CompactField(f.text, { onChange(f.copy(text = it)) }, "Testo da stampare su ogni foto")
             FieldKind.COUNTER -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Caption("Cifre", Modifier.padding(end = 4.dp))
+                Caption("Cifre minime", Modifier.padding(end = 4.dp))
                 for (d in 2..5) FilterChip(
                     selected = f.digits == d, onClick = { onChange(f.copy(digits = d)) },
                     label = { Text("1".padStart(d, '0')) },
@@ -193,9 +193,11 @@ private fun FieldEditor(
             }
             else -> {}
         }
+        if (f.kind == FieldKind.COUNTER) Caption("Oltre 99, 999… le cifre crescono da sole su tutte le foto.")
         // con l'etichetta: "Piano: 3"; senza: solo "3" (vale quando il campo si stampa da solo)
         SwitchRow("Mostra l'etichetta prima del testo", f.showLabel, { onChange(f.copy(showLabel = !f.showLabel)) })
         SwitchRow("In risalto: più grande e grassetto", f.highlight, { onChange(f.copy(highlight = !f.highlight)) })
+        SwitchRow("Con cornice", f.framed, { onChange(f.copy(framed = !f.framed)) })
         if (f.highlight) Row(verticalAlignment = Alignment.CenterVertically) {
             Caption("Colore del risalto", Modifier.weight(1f))
             ColorDot(f.highlightColor ?: Overlay.YOLK) { onChange(f.copy(highlightColor = it)) }
