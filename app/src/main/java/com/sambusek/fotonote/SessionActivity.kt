@@ -640,7 +640,7 @@ private fun rememberExport(s: Session): (Release, Boolean) -> Unit {
     zipFor?.let { r ->
         val now = SessionStore.get(ctx, s.id) ?: s
         ZipNameDialog(
-            now, Release(r.label, r.folder, r.time, now.photoOrder.apply(r.items), r.note),
+            now, Release(r.label, r.folder, r.time, now.photoOrder.apply(r.items, now.fields), r.note),
             onConfirm = { pattern -> zipFor = null; doExport(r, false, pattern) },
             onDismiss = { zipFor = null },
         )
@@ -744,6 +744,7 @@ private fun PresetDialog(
 @Composable
 private fun OrderDialog(s: Session, r: Release, onConfirm: (PhotoOrder) -> Unit, onDismiss: () -> Unit) {
     var mode by remember { mutableStateOf(s.photoOrder.mode) }
+    var group by remember { mutableStateOf(s.photoOrder.groupBy?.takeIf { g -> s.fields.any { it.id == g } }) }
     val keys = remember { mutableStateListOf<String>().apply { addAll(s.photoOrder.fields.filter { id -> s.fields.any { it.id == id } }) } }
     val manual = remember { mutableStateListOf<SessionItem>().apply { addAll(PhotoOrder("manual", manual = s.photoOrder.manual).apply(r.items)) } }
     fun name(f: NoteField) = f.label.trim().ifEmpty { f.kind.defaultLabel.ifEmpty { "Campo" } }
@@ -795,6 +796,19 @@ private fun OrderDialog(s: Session, r: Release, onConfirm: (PhotoOrder) -> Unit,
                     }
                     else -> Caption("Le foto restano nell'ordine in cui le hai scattate.", Modifier.padding(top = 8.dp))
                 }
+                // gruppi: nel PDF ognuno si apre con un frontespizio
+                if (s.fields.isNotEmpty()) {
+                    Text("Dividi in gruppi", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 14.dp))
+                    FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(selected = group == null, onClick = { group = null }, label = { Text("Nessun gruppo") })
+                        for (f in s.fields) FilterChip(selected = group == f.id, onClick = { group = f.id }, label = { Text(name(f)) })
+                    }
+                    group?.let { g ->
+                        val f = s.fields.firstOrNull { it.id == g }
+                        val first = r.items.map { it.values[g].orEmpty() }.firstOrNull { it.isNotBlank() } ?: "…"
+                        Caption("Nel PDF ogni gruppo inizia con una pagina «${f?.let(::name)}: $first»; nello ZIP le foto restano raggruppate.")
+                    }
+                }
             }
         },
         confirmButton = {
@@ -804,6 +818,7 @@ private fun OrderDialog(s: Session, r: Release, onConfirm: (PhotoOrder) -> Unit,
                         mode, keys.toList(),
                         // l'ordine a mano si conserva anche se poi si sceglie un altro criterio
                         if (mode == "manual") manual.map { it.src } else s.photoOrder.manual,
+                        group,
                     )
                 )
             }) { Text("Avanti") }

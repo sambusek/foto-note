@@ -222,9 +222,26 @@ object PdfReport {
             }
             page(A4_SHORT, A4_LONG, pageContent, null)
 
-            // --- una foto per pagina ---
+            // --- una foto per pagina; con i gruppi, un frontespizio prima di ognuno ---
             val total = r.items.size
+            val groupField = s.photoOrder.groupBy?.let { g -> s.fields.firstOrNull { it.id == g } }
+            val groupLabel = groupField?.let { it.label.trim().ifEmpty { it.kind.defaultLabel.ifEmpty { "Gruppo" } } }
+            var lastGroup: String? = null
             r.items.forEachIndexed { i, item ->
+                if (groupField != null) {
+                    val v = item.values[groupField.id].orEmpty().trim()
+                    if (i == 0 || v != lastGroup) {
+                        lastGroup = v
+                        val count = r.items.count { it.values[groupField.id].orEmpty().trim() == v }
+                        val sep = Content()
+                        val title = "$groupLabel: ${v.ifEmpty { "senza valore" }}"
+                        sep.text(false, 10f, MARGIN, A4_LONG - MARGIN - 8f, "${s.name.take(60)} · ${r.label}", 0.4f)
+                        sep.text(true, fit(title, 30f, cw), MARGIN, A4_LONG / 2 + 20f, title)
+                        sep.line(MARGIN, A4_LONG / 2, A4_SHORT - MARGIN)
+                        sep.text(false, 13f, MARGIN, A4_LONG / 2 - 24f, if (count == 1) "1 foto" else "$count foto", 0.3f)
+                        page(A4_SHORT, A4_LONG, sep, null)
+                    }
+                }
                 val bmp = runCatching {
                     AnnotationIO.loadBitmap(c.contentResolver, Uri.parse(item.out), IMG_MAX_SIDE)
                 }.getOrNull()

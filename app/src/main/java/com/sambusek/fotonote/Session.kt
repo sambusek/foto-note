@@ -49,7 +49,11 @@ data class Preset(val time: Long, val values: Map<String, String>)
  * Ordine delle foto nei report PDF e negli ZIP: "taken" = di scatto, "fields" = per i valori dei campi
  * [fields] (in priorità), "manual" = l'ordine [manual] (foto originali).
  */
-data class PhotoOrder(val mode: String = "taken", val fields: List<String> = emptyList(), val manual: List<String> = emptyList())
+data class PhotoOrder(
+    val mode: String = "taken", val fields: List<String> = emptyList(), val manual: List<String> = emptyList(),
+    /** Campo per dividere le foto in gruppi (nel PDF, ognuno con il suo frontespizio); null = nessun gruppo. */
+    val groupBy: String? = null,
+)
 
 /** Confronto "naturale": P2 prima di P10, i vuoti in fondo. */
 object NaturalOrder : Comparator<String> {
@@ -71,8 +75,24 @@ object NaturalOrder : Comparator<String> {
     }
 }
 
-/** Le foto di [r] nell'ordine scelto. */
-fun PhotoOrder.apply(items: List<SessionItem>): List<SessionItem> = when (mode) {
+/**
+ * Le foto nell'ordine scelto; con [PhotoOrder.groupBy] raggruppate per valore di quel campo
+ * (per un campo a scelta nell'ordine delle voci, altrimenti in ordine naturale; i vuoti in fondo).
+ */
+fun PhotoOrder.apply(items: List<SessionItem>, fields: List<NoteField> = emptyList()): List<SessionItem> {
+    val sorted = sortWithin(items)
+    val g = groupBy ?: return sorted
+    val options = fields.firstOrNull { it.id == g }?.options.orEmpty()
+    val groups = sorted.map { it.values[g].orEmpty().trim() }.distinct()
+        .sortedWith { a, b ->
+            val ia = options.indexOf(a).let { if (it < 0) Int.MAX_VALUE else it }
+            val ib = options.indexOf(b).let { if (it < 0) Int.MAX_VALUE else it }
+            if (ia != ib) ia.compareTo(ib) else NaturalOrder.compare(a, b)
+        }
+    return groups.flatMap { v -> sorted.filter { it.values[g].orEmpty().trim() == v } }
+}
+
+private fun PhotoOrder.sortWithin(items: List<SessionItem>): List<SessionItem> = when (mode) {
     "fields" -> if (fields.isEmpty()) items else items.withIndex().sortedWith { a, b ->
         for (f in fields) {
             val c = NaturalOrder.compare(a.value.values[f].orEmpty(), b.value.values[f].orEmpty())
@@ -231,7 +251,8 @@ internal fun Session.toJson(): JSONObject {
         .put("pins", JSONObject().also { o -> pins.forEach { (k, v) -> o.put(k, v.toJson()) } })
         .put("planRevs", JSONObject(planRevs as Map<*, *>))
         .put("photoOrder", JSONObject().put("mode", photoOrder.mode)
-            .put("fields", JSONArray(photoOrder.fields)).put("manual", JSONArray(photoOrder.manual)))
+            .put("fields", JSONArray(photoOrder.fields)).put("manual", JSONArray(photoOrder.manual))
+            .apply { photoOrder.groupBy?.let { put("groupBy", it) } })
         .put("presets", JSONArray().also { a ->
             presets.forEach { a.put(JSONObject().put("time", it.time).put("values", JSONObject(it.values as Map<*, *>))) }
         })
@@ -273,6 +294,7 @@ internal fun sessionFromJson(o: JSONObject): Session {
                 p.optString("mode", "taken"),
                 p.optJSONArray("fields").strings(),
                 p.optJSONArray("manual").strings(),
+                p.optString("groupBy").ifBlank { null },
             )
         } ?: PhotoOrder(),
         presets = o.optJSONArray("presets")?.let { a ->
@@ -562,7 +584,7 @@ object SessionOps {
             val s = SessionStore.get(c, id)!!
             val r0 = s.releases.first { it.folder == folder }
             // foto nell'ordine scelto: vale per il report e per la numerazione {N} dello ZIP
-            val r = Release(r0.label, r0.folder, r0.time, s.photoOrder.apply(r0.items), r0.note)
+            val r = Release(r0.label, r0.folder, r0.time, s.photoOrder.apply(r0.items, s.fields), r0.note)
             val dir = File(c.cacheDir, "share").apply { mkdirs() }
             dir.listFiles()?.forEach { it.delete() }
             val f = File(dir, r.folder + if (pdf) ".pdf" else ".zip")
