@@ -1,5 +1,7 @@
 package com.sambusek.fotonote
 
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.ClipOp
 import android.annotation.SuppressLint
 import android.view.MotionEvent
 import androidx.compose.foundation.Canvas
@@ -69,8 +71,14 @@ fun drawStrokes(canvas: android.graphics.Canvas, strokes: List<Stroke>) {
 }
 
 /** Spazio bianco aggiunto attorno alla foto, in pixel della foto (sinistra, sopra, destra, sotto). */
+/**
+ * Tela: di quanto si sposta ogni bordo rispetto alla foto. Valori positivi aggiungono spazio
+ * bianco, negativi ritagliano la foto.
+ */
 data class Pad(val l: Float = 0f, val t: Float = 0f, val r: Float = 0f, val b: Float = 0f) {
-    val isZero: Boolean get() = l < 0.5f && t < 0.5f && r < 0.5f && b < 0.5f
+    val isZero: Boolean get() = abs(l) < 0.5f && abs(t) < 0.5f && abs(r) < 0.5f && abs(b) < 0.5f
+    /** Qualche bordo è fuori dalla foto: serve il fondo bianco. */
+    val hasSpace: Boolean get() = l > 0.5f || t > 0.5f || r > 0.5f || b > 0.5f
 }
 
 class InkState {
@@ -258,13 +266,15 @@ fun InkCanvas(
         val dy = (y - g.lastY) / k
         g.lastX = x; g.lastY = y
         val p = state.pad
-        // ogni lato si può allargare al massimo di una volta il lato lungo della foto
+        // verso l'esterno si allarga (al massimo di una volta il lato lungo), verso l'interno si ritaglia;
+        // della foto resta almeno un ventesimo per lato
+        val minW = imgW * 0.05f; val minH = photoH * 0.05f
         state.changePad(
             Pad(
-                if (g.dragL) (p.l - dx).coerceIn(0f, maxSide) else p.l,
-                if (g.dragT) (p.t - dy).coerceIn(0f, maxSide) else p.t,
-                if (g.dragR) (p.r + dx).coerceIn(0f, maxSide) else p.r,
-                if (g.dragB) (p.b + dy).coerceIn(0f, maxSide) else p.b,
+                if (g.dragL) (p.l - dx).coerceIn(-(imgW - minW) - minOf(p.r, 0f), maxSide) else p.l,
+                if (g.dragT) (p.t - dy).coerceIn(-(photoH - minH) - minOf(p.b, 0f), maxSide) else p.t,
+                if (g.dragR) (p.r + dx).coerceIn(-(imgW - minW) - minOf(p.l, 0f), maxSide) else p.r,
+                if (g.dragB) (p.b + dy).coerceIn(-(photoH - minH) - minOf(p.t, 0f), maxSide) else p.b,
             )
         )
         // il bordo segue il dito: la foto resta ferma sullo schermo
@@ -422,8 +432,12 @@ fun InkCanvas(
             translate(tx, ty)
             scale(k, k, pivot = Offset.Zero)
         }) {
-            if (!pad.isZero || canvasMode) drawRect(Color.White, Offset(-pad.l, -pad.t), Size(canvasW, canvasH))
-            drawImage(image)
+            if (pad.hasSpace || canvasMode) drawRect(Color.White, Offset(-pad.l, -pad.t), Size(canvasW, canvasH))
+            // fuori dalla modalità tela la parte ritagliata non si vede
+            clipRect(-pad.l, -pad.t, -pad.l + canvasW, -pad.t + canvasH, clipOp = if (canvasMode) ClipOp.Difference else ClipOp.Intersect) {
+                if (canvasMode) drawImage(image, alpha = 0.35f)
+            }
+            clipRect(-pad.l, -pad.t, -pad.l + canvasW, -pad.t + canvasH) { drawImage(image) }
             overlay?.let { o ->
                 drawIntoCanvas {
                     it.nativeCanvas.save()
@@ -435,6 +449,8 @@ fun InkCanvas(
             drawIntoCanvas {
                 val nc = it.nativeCanvas
                 nc.save()
+                // i tratti nella parte ritagliata si vedono solo in modalità tela
+                if (!canvasMode) nc.clipRect(-pad.l, -pad.t, -pad.l + canvasW, -pad.t + canvasH)
                 nc.translate(-STROKE_MARGIN, -STROKE_MARGIN)
                 nc.drawPicture(strokesPicture)
                 nc.restore()

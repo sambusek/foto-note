@@ -64,7 +64,7 @@ Tocca una foto della griglia per aprirla nell'editor. Le modifiche si salvano qu
 - **Strumenti** (barra in basso): colore, spessore e gomma. Annulla, ripeti e Salva sono nella barra in alto. Il pulsante con la mano permette di disegnare anche con il dito.
 - **Note e campi**: il pulsante delle note apre il testo libero e i campi del layout (es. Piano, Locale). Su tablet in orizzontale il pannello sta di lato.
 - **Foto dopo foto**: con le frecce colorate, o scorrendo, passi alla foto precedente o successiva senza tornare alla griglia.
-- **Tela più grande**: ⋮ › **Allarga la tela** aggiunge spazio bianco intorno alla foto, per schizzi e quote. Trascina i bordi o le maniglie, poi torna al disegno.
+- **Tela e ritaglio**: ⋮ › **Tela e ritaglio…** mostra la cornice della foto con le maniglie. Trascinando un bordo verso l'esterno aggiungi spazio bianco (per schizzi e quote), verso l'interno ritagli la foto; la parte tagliata resta visibile in trasparenza finché sei in questa modalità. ⋮ › **Ripristina la foto intera** annulla tutto. La foto originale non viene mai toccata.
 - **Stessa nota su più foto**: nella griglia del sopralluogo usa il pulsante del testo, seleziona le foto e scrivi una volta sola.
 
 Il testo e i campi finiscono in bianco su una fascia nera aggiunta sopra o sotto la foto: l'immagine originale non viene coperta né modificata.

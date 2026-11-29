@@ -272,8 +272,8 @@ private fun EditorScreen(
                     // posizione della foto sulle tavole del cantiere
                     if (session != null) "Posiziona sulla pianta…" to { ctx.startActivity(PlanActivity.intent(ctx, session.id, uri)) } else null,
                     if (ink.strokes.isNotEmpty()) "Cancella tutti i tratti" to { ink.clearAll() } else null,
-                    if (!ink.pad.isZero) "Togli lo spazio bianco" to { ink.changePad(Pad()) } else null,
-                    (if (canvasMode) "Torna al disegno" else "Allarga la tela…") to { canvasMode = !canvasMode },
+                    if (!ink.pad.isZero) "Ripristina la foto intera" to { ink.changePad(Pad()) } else null,
+                    (if (canvasMode) "Torna al disegno" else "Tela e ritaglio…") to { canvasMode = !canvasMode },
                 )
             )
         },
@@ -281,7 +281,7 @@ private fun EditorScreen(
             Column {
                 if (canvasMode) InfoBanner(
                     AppIcons.Expand,
-                    "Trascina i bordi o le maniglie per aggiungere spazio bianco attorno alla foto. " +
+                    "Trascina i bordi verso l'esterno per aggiungere spazio bianco, verso l'interno per ritagliare. " +
                         "Tocca di nuovo l'icona per tornare a disegnare.",
                     action = if (ink.pad.isZero) null else "Azzera",
                     onAction = { ink.changePad(Pad()) },

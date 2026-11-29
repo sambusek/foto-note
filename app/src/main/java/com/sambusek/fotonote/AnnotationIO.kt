@@ -189,12 +189,16 @@ object AnnotationIO {
         val canvas = Canvas(out)
         // origine nell'angolo in alto a sinistra della tela
         canvas.translate(0f, overlay.topH.toFloat())
-        if (!pad.isZero) canvas.drawRect(0f, 0f, cw.toFloat(), ch.toFloat(), Paint().apply { color = Color.WHITE })
+        if (pad.hasSpace) canvas.drawRect(0f, 0f, cw.toFloat(), ch.toFloat(), Paint().apply { color = Color.WHITE })
         overlay.draw(canvas, ch.toFloat())
+        // foto e tratti restano dentro la tela: ciò che è fuori (ritaglio) non si vede
+        canvas.save()
+        canvas.clipRect(0f, 0f, cw.toFloat(), ch.toFloat())
         // da qui in poi l'origine è l'angolo in alto a sinistra della foto
         canvas.translate(l.toFloat(), t.toFloat())
         canvas.drawBitmap(base, 0f, 0f, null)
         drawStrokes(canvas, strokes)
+        canvas.restore()
         return out
     }
 
