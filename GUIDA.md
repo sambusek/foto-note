@@ -82,6 +82,7 @@ Il layout decide quali campi si compilano e dove si stampano sulle foto. Lo impo
 | Data, Ora | Riempiti da soli con il momento dello scatto | 17/11/2026 |
 | Sopralluogo, Utente | Riempiti da soli con il nome del sopralluogo e il tuo | 261118 SAL |
 | Fisso | Stesso testo su tutte le foto | Committente |
+| Numero progressivo | Un numero che assegni tu, con le cifre scelte (00, 000…); nell'editor **Assegna 004** dà il primo libero e un numero già usato in un'altra foto del sopralluogo non si può salvare | Cespite: 001, 002 |
 
 **Layout: dove si stampa.** I campi sono etichette nella **banda superiore** o in quella **inferiore**, aggiunte sopra e sotto la foto. In ogni banda si stampano in fila, separate da un punto; la nota della foto va a capo nella banda inferiore. Tocca un'etichetta per scegliere:
 

@@ -268,6 +268,7 @@ fun CompactField(
     maxHeight: androidx.compose.ui.unit.Dp = 120.dp,
     enabled: Boolean = true,
     secret: Boolean = false,
+    numeric: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(4.dp)
@@ -282,6 +283,9 @@ fun CompactField(
         textStyle = style,
         cursorBrush = SolidColor(cs.primary),
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+        keyboardOptions = if (numeric) androidx.compose.foundation.text.KeyboardOptions(
+            keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
+        ) else androidx.compose.foundation.text.KeyboardOptions.Default,
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 40.dp, max = if (singleLine) 40.dp else maxHeight)

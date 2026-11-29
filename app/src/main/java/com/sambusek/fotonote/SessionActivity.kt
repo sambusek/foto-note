@@ -287,7 +287,7 @@ private fun StagingScreen(s: Session, tick: MutableIntState, onClose: () -> Unit
 
     if (multiOpen) MultiTextDialog(
         count = selected.size,
-        fields = s.fields.filter { !it.auto },
+        fields = s.fields.filter { !it.auto && it.kind != FieldKind.COUNTER },
         // se le foto scelte hanno già tutte lo stesso testo, si parte da quello
         initialFor = { fieldId ->
             selected.map { k ->

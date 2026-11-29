@@ -184,6 +184,13 @@ private fun FieldEditor(
         when (f.kind) {
             FieldKind.CHOICE -> ChoiceEditor(f, onChange)
             FieldKind.FIXED -> CompactField(f.text, { onChange(f.copy(text = it)) }, "Testo da stampare su ogni foto")
+            FieldKind.COUNTER -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Caption("Cifre", Modifier.padding(end = 4.dp))
+                for (d in 2..5) FilterChip(
+                    selected = f.digits == d, onClick = { onChange(f.copy(digits = d)) },
+                    label = { Text("1".padStart(d, '0')) },
+                )
+            }
             else -> {}
         }
         // con l'etichetta: "Piano: 3"; senza: solo "3" (vale quando il campo si stampa da solo)

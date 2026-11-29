@@ -1,5 +1,6 @@
 package com.sambusek.fotonote
 
+import androidx.compose.material3.TextButton
 import androidx.compose.ui.draw.clipToBounds
 import android.content.Context
 import android.content.Intent
@@ -151,6 +152,26 @@ private fun EditorScreen(
     var askExit by remember { mutableStateOf(false) }
     var colorMenu by remember { mutableStateOf(false) }
     var canvasMode by remember { mutableStateOf(false) }   // allargamento della tela
+    // numeri progressivi già usati sulle altre foto della sessione
+    var used by remember { mutableStateOf(emptyMap<String, Set<Int>>()) }
+    val counters = fields.filter { it.kind == FieldKind.COUNTER }
+    fun nextFree(f: NoteField): Int = (used[f.id].orEmpty().maxOrNull() ?: 0) + 1
+    /** Il problema del numero scritto in [f], se c'è. */
+    fun counterProblem(f: NoteField): String? {
+        val v = values[f.id]?.trim().orEmpty()
+        if (v.isEmpty()) return null
+        val n = v.toIntOrNull() ?: return "«$v» non è un numero"
+        return if (n in used[f.id].orEmpty()) "${f.number(n)} è già assegnato a un'altra foto (primo libero: ${f.number(nextFree(f))})" else null
+    }
+    /** Controlla e normalizza i numeri progressivi; falso (con avviso) se uno non va. */
+    fun checkCounters(): Boolean {
+        counters.firstNotNullOfOrNull { f -> counterProblem(f)?.let { "${f.label.ifBlank { "Numero" }}: $it" } }?.let {
+            Toast.makeText(ctx, it, Toast.LENGTH_LONG).show()
+            return false
+        }
+        for (f in counters) values[f.id]?.trim()?.toIntOrNull()?.let { values[f.id] = f.number(it) }
+        return true
+    }
 
     val unsaved = ink.dirty || note != savedNote || vals != savedValues
     val canNav = staging && index >= 0 && total > 1
@@ -185,6 +206,9 @@ private fun EditorScreen(
                 savedValues = (preset + saved.values).filterValues { it.isNotBlank() }
                 if (saved.note.isNotBlank()) textsOpen = true
             }
+            if (session != null && session.fields.any { it.kind == FieldKind.COUNTER }) {
+                used = withContext(Dispatchers.IO) { SessionStore.usedNumbers(ctx, session, uri) }
+            }
             bitmap = bmp
         } catch (e: Exception) {
             error = "Impossibile aprire la foto: ${e.message}"
@@ -209,7 +233,7 @@ private fun EditorScreen(
     suspend fun saveDraft() {
         // un campo precompilato svuotato a mano si salva vuoto, così la precompilazione non lo riempie di nuovo
         val cleared = values.filterValues { it.isBlank() }.keys.filter { it in presetKeys }.associateWith { "" }
-        val (strokes, text, v) = Triple(ink.strokes, note, vals + cleared)
+        val (strokes, text, v) = Triple(ink.strokes, note, values.toMap().filterValues { it.isNotBlank() } + cleared)
         val pad = ink.pad
         withContext(Dispatchers.IO) { AnnotationStore.saveDraft(ctx, uri, text, strokes, v, pad) }
         ink.dirty = false; savedNote = text; savedValues = v.filterValues { it.isNotBlank() }
@@ -217,6 +241,7 @@ private fun EditorScreen(
 
     fun save(share: Boolean) {
         val bmp = bitmap ?: return
+        if (staging && !checkCounters()) return
         runSave {
             if (staging) {
                 saveDraft()
@@ -244,6 +269,7 @@ private fun EditorScreen(
     /** Foto precedente (-1) o successiva (+1) della sessione, salvando prima la bozza. */
     fun go(d: Int) {
         if (!canNav || (index + d) !in 0 until total) return
+        if (unsaved && !checkCounters()) return
         if (!unsaved) onNavigate(d) else runSave { saveDraft(); onNavigate(d) }
     }
 
@@ -365,7 +391,23 @@ private fun EditorScreen(
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                for (f in inputFields) Row(verticalAlignment = Alignment.CenterVertically) {
+                for (f in inputFields) if (f.kind == FieldKind.COUNTER) Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        FieldLabel(f.label)
+                        CompactField(
+                            values[f.id].orEmpty(), { t -> values[f.id] = t.filter { it.isDigit() } },
+                            "Numero…", Modifier.weight(1f), numeric = true,
+                        )
+                        val next = f.number(nextFree(f))
+                        if (values[f.id]?.trim() != next) TextButton({ values[f.id] = next }) { Text("Assegna $next") }
+                    }
+                    counterProblem(f)?.let {
+                        Text(
+                            it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(start = 76.dp),
+                        )
+                    }
+                } else Row(verticalAlignment = Alignment.CenterVertically) {
                     FieldLabel(f.label)
                     ChoiceField(
                         values[f.id].orEmpty(), { values[f.id] = it },

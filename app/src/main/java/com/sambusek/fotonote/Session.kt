@@ -205,6 +205,7 @@ internal fun NoteField.toJson() = JSONObject()
     .put("placed", placed).put("slot", slot).put("highlight", highlight)
     .apply { highlightColor?.let { put("highlightColor", it) } }
     .put("choiceColors", JSONObject().also { o -> choiceColors.forEach { (k, v) -> o.put(k, v) } })
+    .put("digits", digits)
 
 /**
  * Layout delle versioni precedenti, con gli angoli: sinistra, centro e destra finiscono
@@ -234,6 +235,7 @@ internal fun fieldFromJson(x: JSONObject): NoteField {
         highlight = x.optBoolean("highlight", false),
         highlightColor = if (x.has("highlightColor")) x.getInt("highlightColor") else null,
         choiceColors = x.optJSONObject("choiceColors")?.let { o -> o.keys().asSequence().associateWith { o.getInt(it) } }.orEmpty(),
+        digits = x.optInt("digits", 3),
     )
 }
 
@@ -430,6 +432,14 @@ object SessionStore {
         val alive = MediaHelper.existingIds(c.contentResolver, wanted.map { it.id })
         val added = wanted.filter { it.id in alive }
         return added + shot
+    }
+
+    /** Numeri già assegnati nei campi progressivi, sulle foto della sessione diverse da [except]: campo → numeri. */
+    fun usedNumbers(c: Context, s: Session, except: Uri): Map<String, Set<Int>> {
+        val ids = s.fields.filter { it.kind == FieldKind.COUNTER }.map { it.id }
+        if (ids.isEmpty()) return emptyMap()
+        val all = photos(c, s).filter { it.uri != except }.mapNotNull { AnnotationStore.load(c, it.uri)?.values }
+        return ids.associateWith { id -> all.mapNotNull { it[id]?.trim()?.toIntOrNull() }.toSet() }
     }
 
     /** La sessione in corso, se [uri] è una foto di quella sessione. */

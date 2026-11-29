@@ -38,13 +38,17 @@ enum class FieldKind(
     SESSION("Nome del sopralluogo", "Automatico: il nome di questa sessione", "Sopralluogo", FieldPos.TOP),
     USER("Nome utente", "Automatico: il tuo nome, impostato nell'app", "Redatto da", FieldPos.BOTTOM),
     FIXED("Etichetta fissa", "Automatico: lo stesso testo su tutte le foto", "Etichetta", FieldPos.TOP),
+    COUNTER(
+        "Numero progressivo", "Lo assegni tu foto per foto (es. 001, 002…); un numero già usato nella sessione non si può ripetere",
+        "Numero", FieldPos.BOTTOM,
+    ),
     COMBINED(
         "Gruppo concatenato", "Unisce i campi scelti in una sola riga, es. 3_Bagno_012",
         "Codice", FieldPos.BOTTOM,
     );
 
     /** Vero per i campi che si compilano da soli su tutte le foto. */
-    val auto: Boolean get() = this != INPUT && this != CHOICE
+    val auto: Boolean get() = this != INPUT && this != CHOICE && this != COUNTER
 }
 
 /**
@@ -74,8 +78,12 @@ data class NoteField(
     val highlightColor: Int? = null,
     /** Colore del testo per voce di un campo a scelta (voce → colore ARGB); le voci assenti restano bianche. */
     val choiceColors: Map<String, Int> = emptyMap(),
+    /** Cifre di un [FieldKind.COUNTER]: 3 → 001. */
+    val digits: Int = 3,
 ) {
     val auto: Boolean get() = kind.auto
+    /** Il numero [n] scritto con le cifre del campo. */
+    fun number(n: Int): String = n.toString().padStart(digits.coerceIn(1, 9), '0')
     val options: List<String> get() = choices.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
 }
 
