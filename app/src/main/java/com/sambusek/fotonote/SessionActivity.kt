@@ -747,6 +747,15 @@ private fun OrderDialog(s: Session, r: Release, onConfirm: (PhotoOrder) -> Unit,
     var group by remember { mutableStateOf(s.photoOrder.groupBy?.takeIf { g -> s.fields.any { it.id == g } }) }
     val keys = remember { mutableStateListOf<String>().apply { addAll(s.photoOrder.fields.filter { id -> s.fields.any { it.id == id } }) } }
     val manual = remember { mutableStateListOf<SessionItem>().apply { addAll(PhotoOrder("manual", manual = s.photoOrder.manual).apply(r.items)) } }
+    // ordine dei gruppi: si riparte da quello salvato se il campo è lo stesso
+    val groupList = remember(group) {
+        mutableStateListOf<String>().apply {
+            addAll(
+                PhotoOrder(groupBy = group, groupOrder = if (group == s.photoOrder.groupBy) s.photoOrder.groupOrder else emptyList())
+                    .groups(r.items, s.fields)
+            )
+        }
+    }
     fun name(f: NoteField) = f.label.trim().ifEmpty { f.kind.defaultLabel.ifEmpty { "Campo" } }
     fun describe(i: SessionItem) = s.fields.mapNotNull { f -> i.values[f.id]?.takeIf { it.isNotBlank() } }
         .distinct().joinToString(" · ").ifEmpty { i.name }
@@ -805,8 +814,22 @@ private fun OrderDialog(s: Session, r: Release, onConfirm: (PhotoOrder) -> Unit,
                     }
                     group?.let { g ->
                         val f = s.fields.firstOrNull { it.id == g }
-                        val first = r.items.map { it.values[g].orEmpty() }.firstOrNull { it.isNotBlank() } ?: "…"
-                        Caption("Nel PDF ogni gruppo inizia con una pagina «${f?.let(::name)}: $first»; nello ZIP le foto restano raggruppate.")
+                        val first = groupList.firstOrNull { it.isNotBlank() } ?: "…"
+                        Caption("Nel PDF ogni gruppo inizia con una pagina «${f?.let(::name)}: $first». Ordina i gruppi con le frecce.")
+                        Column(Modifier.padding(top = 4.dp).heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
+                            groupList.forEachIndexed { i, v ->
+                                val n = r.items.count { it.values[g].orEmpty().trim() == v }
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("${i + 1}", style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(26.dp))
+                                    Text(
+                                        v.ifEmpty { "senza valore" } + "  ($n)", style = MaterialTheme.typography.bodyMedium, maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                                    )
+                                    ToolIcon(AppIcons.Prev, "Sposta su", { groupList.add(i - 1, groupList.removeAt(i)) }, enabled = i > 0, modifier = Modifier.rotate(90f))
+                                    ToolIcon(AppIcons.Next, "Sposta giù", { groupList.add(i + 1, groupList.removeAt(i)) }, enabled = i < groupList.lastIndex, modifier = Modifier.rotate(90f))
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -819,6 +842,7 @@ private fun OrderDialog(s: Session, r: Release, onConfirm: (PhotoOrder) -> Unit,
                         // l'ordine a mano si conserva anche se poi si sceglie un altro criterio
                         if (mode == "manual") manual.map { it.src } else s.photoOrder.manual,
                         group,
+                        if (group != null) groupList.toList() else emptyList(),
                     )
                 )
             }) { Text("Avanti") }

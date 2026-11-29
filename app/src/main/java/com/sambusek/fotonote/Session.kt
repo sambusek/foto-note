@@ -53,6 +53,8 @@ data class PhotoOrder(
     val mode: String = "taken", val fields: List<String> = emptyList(), val manual: List<String> = emptyList(),
     /** Campo per dividere le foto in gruppi (nel PDF, ognuno con il suo frontespizio); null = nessun gruppo. */
     val groupBy: String? = null,
+    /** Ordine dei gruppi scelto all'esportazione (valori del campo); i valori non elencati vanno dopo. */
+    val groupOrder: List<String> = emptyList(),
 )
 
 /** Confronto "naturale": P2 prima di P10, i vuoti in fondo. */
@@ -82,14 +84,24 @@ object NaturalOrder : Comparator<String> {
 fun PhotoOrder.apply(items: List<SessionItem>, fields: List<NoteField> = emptyList()): List<SessionItem> {
     val sorted = sortWithin(items)
     val g = groupBy ?: return sorted
+    return groups(items, fields).flatMap { v -> sorted.filter { it.values[g].orEmpty().trim() == v } }
+}
+
+/** I valori distinti del campo di gruppo, nell'ordine in cui escono i gruppi. */
+fun PhotoOrder.groups(items: List<SessionItem>, fields: List<NoteField> = emptyList()): List<String> {
+    val g = groupBy ?: return emptyList()
     val options = fields.firstOrNull { it.id == g }?.options.orEmpty()
-    val groups = sorted.map { it.values[g].orEmpty().trim() }.distinct()
+    return items.map { it.values[g].orEmpty().trim() }.distinct()
         .sortedWith { a, b ->
+            val oa = groupOrder.indexOf(a).let { if (it < 0) Int.MAX_VALUE else it }
+            val ob = groupOrder.indexOf(b).let { if (it < 0) Int.MAX_VALUE else it }
+            if (oa != ob) return@sortedWith oa.compareTo(ob)
             val ia = options.indexOf(a).let { if (it < 0) Int.MAX_VALUE else it }
             val ib = options.indexOf(b).let { if (it < 0) Int.MAX_VALUE else it }
-            if (ia != ib) ia.compareTo(ib) else NaturalOrder.compare(a, b)
+            if (ia != ib) ia.compareTo(ib)
+            else if (a.isEmpty() != b.isEmpty()) (if (a.isEmpty()) 1 else -1)
+            else NaturalOrder.compare(a, b)
         }
-    return groups.flatMap { v -> sorted.filter { it.values[g].orEmpty().trim() == v } }
 }
 
 private fun PhotoOrder.sortWithin(items: List<SessionItem>): List<SessionItem> = when (mode) {
@@ -252,7 +264,8 @@ internal fun Session.toJson(): JSONObject {
         .put("planRevs", JSONObject(planRevs as Map<*, *>))
         .put("photoOrder", JSONObject().put("mode", photoOrder.mode)
             .put("fields", JSONArray(photoOrder.fields)).put("manual", JSONArray(photoOrder.manual))
-            .apply { photoOrder.groupBy?.let { put("groupBy", it) } })
+            .apply { photoOrder.groupBy?.let { put("groupBy", it) } }
+            .put("groupOrder", JSONArray(photoOrder.groupOrder)))
         .put("presets", JSONArray().also { a ->
             presets.forEach { a.put(JSONObject().put("time", it.time).put("values", JSONObject(it.values as Map<*, *>))) }
         })
@@ -295,6 +308,7 @@ internal fun sessionFromJson(o: JSONObject): Session {
                 p.optJSONArray("fields").strings(),
                 p.optJSONArray("manual").strings(),
                 p.optString("groupBy").ifBlank { null },
+                p.optJSONArray("groupOrder").strings(),
             )
         } ?: PhotoOrder(),
         presets = o.optJSONArray("presets")?.let { a ->
