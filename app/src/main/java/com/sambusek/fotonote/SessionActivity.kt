@@ -353,7 +353,10 @@ private fun StagingScreen(s: Session, tick: MutableIntState, onClose: () -> Unit
                     selected.addAll(photos.map { it.uri.toString() }.filter { it !in s.excluded })
                 })
                 BarAction("Testo…", { multiOpen = true }, primary = true, enabled = selected.isNotEmpty())
-            } else {
+            }
+        },
+        toolbar = if (selecting) null else {
+            {
                 ToolIcon(
                     if (s.paused) AppIcons.Play else AppIcons.Pause,
                     if (s.paused) "Riprendi il sopralluogo" else "Metti in pausa",

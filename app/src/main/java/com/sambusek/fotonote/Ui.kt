@@ -109,6 +109,8 @@ fun AppScreen(
     claim: String? = null,
     /** Pulsante fluttuante in basso a destra (es. aiuto nella Home). */
     fab: (@Composable () -> Unit)? = null,
+    /** Pulsanti in una riga sotto il titolo, così il titolo ha tutta la larghezza. */
+    toolbar: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // su tablet le schermate di testo restano di larghezza leggibile, centrate
@@ -157,6 +159,12 @@ fun AppScreen(
             }
             Row(verticalAlignment = Alignment.CenterVertically, content = actions)
         }
+        if (toolbar != null) Row(
+            Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+            content = toolbar,
+        )
         }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             Column(narrow.fillMaxHeight(), content = content)
