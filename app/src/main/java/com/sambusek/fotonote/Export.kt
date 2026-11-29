@@ -92,8 +92,6 @@ object PdfReport {
         }
         return sb.toString()
     }
-    private const val A4_SHORT = 595f
-    private const val A4_LONG = 842f
     private const val MARGIN = 36f
     private const val IMG_MAX_SIDE = 2000
 
@@ -189,12 +187,17 @@ object PdfReport {
             // --- copertina ---
             val dayFmt = SimpleDateFormat("d MMMM yyyy", Locale.ITALY)
             val timeFmt = SimpleDateFormat("HH:mm", Locale.ITALY)
+            // tutte le pagine nello stesso formato, scelto all'esportazione
+            val fmt = PageFormat.of(s.photoOrder.page)
+            val pw = fmt.w
+            val ph = fmt.h
+            val top = ph - 142f
             val cover = Content()
-            val cw = A4_SHORT - 2 * MARGIN
-            cover.text(false, 11f, MARGIN, 700f, "REPORT DI SOPRALLUOGO", 0.4f)
-            cover.text(true, fit(s.name, 30f, cw), MARGIN, 660f, s.name)
-            cover.line(MARGIN, 640f, A4_SHORT - MARGIN)
-            var y = 612f
+            val cw = pw - 2 * MARGIN
+            cover.text(false, 11f, MARGIN, top, "REPORT DI SOPRALLUOGO", 0.4f)
+            cover.text(true, fit(s.name, 30f, cw), MARGIN, top - 40f, s.name)
+            cover.line(MARGIN, top - 60f, pw - MARGIN)
+            var y = top - 88f
             fun line(t: String) { cover.text(false, 13f, MARGIN, y, t); y -= 20f }
             line("Emissione: ${r.label} del ${dayFmt.format(Date(r.time))}, ${timeFmt.format(Date(r.time))}")
             line("Sopralluogo iniziato il ${dayFmt.format(Date(s.start))}, ${timeFmt.format(Date(s.start))}")
@@ -211,16 +214,16 @@ object PdfReport {
                 y -= 22f
                 for (ln in wrap(r.note.trim(), 11f, cw)) {
                     if (y < MARGIN + 24f) {
-                        page(A4_SHORT, A4_LONG, pageContent, null)
+                        page(pw, ph, pageContent, null)
                         pageContent = Content()
-                        pageContent.text(true, 10f, MARGIN, A4_LONG - MARGIN - 8f, "${s.name.take(60)} · Note generali (continua)")
-                        y = A4_LONG - MARGIN - 40f
+                        pageContent.text(true, 10f, MARGIN, ph - MARGIN - 8f, "${s.name.take(60)} · Note generali (continua)")
+                        y = ph - MARGIN - 40f
                     }
                     pageContent.text(false, 11f, MARGIN, y, ln)
                     y -= 15f
                 }
             }
-            page(A4_SHORT, A4_LONG, pageContent, null)
+            page(pw, ph, pageContent, null)
 
             // --- una foto per pagina; con i gruppi, un frontespizio prima di ognuno ---
             val total = r.items.size
@@ -235,11 +238,11 @@ object PdfReport {
                         val count = r.items.count { it.values[groupField.id].orEmpty().trim() == v }
                         val sep = Content()
                         val title = "$groupLabel: ${v.ifEmpty { "senza valore" }}"
-                        sep.text(false, 10f, MARGIN, A4_LONG - MARGIN - 8f, "${s.name.take(60)} · ${r.label}", 0.4f)
-                        sep.text(true, fit(title, 30f, cw), MARGIN, A4_LONG / 2 + 20f, title)
-                        sep.line(MARGIN, A4_LONG / 2, A4_SHORT - MARGIN)
-                        sep.text(false, 13f, MARGIN, A4_LONG / 2 - 24f, if (count == 1) "1 foto" else "$count foto", 0.3f)
-                        page(A4_SHORT, A4_LONG, sep, null)
+                        sep.text(false, 10f, MARGIN, ph - MARGIN - 8f, "${s.name.take(60)} · ${r.label}", 0.4f)
+                        sep.text(true, fit(title, 30f, cw), MARGIN, ph / 2 + 20f, title)
+                        sep.line(MARGIN, ph / 2, pw - MARGIN)
+                        sep.text(false, 13f, MARGIN, ph / 2 - 24f, if (count == 1) "1 foto" else "$count foto", 0.3f)
+                        page(pw, ph, sep, null)
                     }
                 }
                 val bmp = runCatching {
@@ -258,9 +261,6 @@ object PdfReport {
                             "/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode ",
                         jpg.toByteArray(),
                     )
-                    val landscape = iw > ih
-                    val pw = if (landscape) A4_LONG else A4_SHORT
-                    val ph = if (landscape) A4_SHORT else A4_LONG
                     val ct = Content()
                     ct.text(true, 10f, MARGIN, ph - MARGIN - 8f, "${s.name.take(60)} · ${r.label}")
                     ct.text(false, 10f, pw - MARGIN - 60f, ph - MARGIN - 8f, "${i + 1} / $total", 0.3f)

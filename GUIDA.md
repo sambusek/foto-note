@@ -106,7 +106,7 @@ Da un sopralluogo chiuso puoi creare e condividere:
 - **ZIP** delle foto, con i nomi dei file costruiti come vuoi da numero, nome originale, sopralluogo, utente, data, ora e campi (es. `01_P3_Bagno.jpg`);
 - **Report PDF** con le foto annotate, le loro note e la nota generale.
 
-Prima di creare ZIP o PDF scegli l'**ordine delle foto**: di scatto, per campi (es. prima per Piano, poi per Zona) oppure a mano con le frecce. Con **Dividi in gruppi** scegli un campo che separa le foto: nel PDF ogni gruppo si apre con una pagina di titolo, per esempio «Destinazione: da smaltire» con il numero di foto; l'ordine dei gruppi si cambia con le frecce (all'inizio segue le voci del campo) e resta salvato. Nei nomi dello ZIP la barra `/` crea delle cartelle: con `{Piano}/{Zona}/{N}` le foto finiscono in una cartella per piano e, dentro, una per zona.
+Prima di creare ZIP o PDF scegli l'**ordine delle foto**: di scatto, per campi (es. prima per Piano, poi per Zona) oppure a mano con le frecce. Con **Foto da esportare › Scegli…** lasci fuori singole foto o, quando dividi in gruppi, interi gruppi (tocca il nome del gruppo). Per il PDF scegli il **formato delle pagine** (A4 o A3, verticale o orizzontale): copertina, frontespizi e foto escono tutti nello stesso formato. Con **Dividi in gruppi** scegli un campo che separa le foto: nel PDF ogni gruppo si apre con una pagina di titolo, per esempio «Destinazione: da smaltire» con il numero di foto; l'ordine dei gruppi si cambia con le frecce (all'inizio segue le voci del campo) e resta salvato. Nei nomi dello ZIP la barra `/` crea delle cartelle: con `{Piano}/{Zona}/{N}` le foto finiscono in una cartella per piano e, dentro, una per zona.
 
 ### Passare un sopralluogo a un altro telefono
 

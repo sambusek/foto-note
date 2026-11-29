@@ -1,5 +1,6 @@
 package com.sambusek.fotonote
 
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.draw.rotate
@@ -655,7 +656,7 @@ private fun rememberExport(s: Session): (Release, Boolean) -> Unit {
 
     orderFor?.let { (r, pdf) ->
         OrderDialog(
-            SessionStore.get(ctx, s.id) ?: s, r,
+            SessionStore.get(ctx, s.id) ?: s, r, pdf,
             onConfirm = { order ->
                 orderFor = null
                 SessionStore.get(ctx, s.id)?.let { SessionStore.save(ctx, it.copy(photoOrder = order)) }
@@ -769,7 +770,11 @@ private fun PresetDialog(
 /** Ordine delle foto nel report e nello ZIP: di scatto, per campi o a mano. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun OrderDialog(s: Session, r: Release, onConfirm: (PhotoOrder) -> Unit, onDismiss: () -> Unit) {
+private fun OrderDialog(s: Session, r: Release, pdf: Boolean, onConfirm: (PhotoOrder) -> Unit, onDismiss: () -> Unit) {
+    // foto lasciate fuori e formato del PDF
+    val skip = remember { mutableStateListOf<String>().apply { addAll(s.photoOrder.skip.filter { k -> r.items.any { it.src == k } }) } }
+    var page by remember { mutableStateOf(s.photoOrder.page) }
+    var choosing by remember { mutableStateOf(false) }
     var mode by remember { mutableStateOf(s.photoOrder.mode) }
     var group by remember { mutableStateOf(s.photoOrder.groupBy?.takeIf { g -> s.fields.any { it.id == g } }) }
     val keys = remember { mutableStateListOf<String>().apply { addAll(s.photoOrder.fields.filter { id -> s.fields.any { it.id == id } }) } }
@@ -786,6 +791,59 @@ private fun OrderDialog(s: Session, r: Release, onConfirm: (PhotoOrder) -> Unit,
     fun name(f: NoteField) = f.label.trim().ifEmpty { f.kind.defaultLabel.ifEmpty { "Campo" } }
     fun describe(i: SessionItem) = s.fields.mapNotNull { f -> i.values[f.id]?.takeIf { it.isNotBlank() } }
         .distinct().joinToString(" · ").ifEmpty { i.name }
+    if (choosing) {
+        val g = group
+        val ordered = PhotoOrder(mode, keys.toList(), manual.map { it.src }, g, groupList.toList()).apply(r.items, s.fields)
+        AlertDialog(
+            onDismissRequest = { choosing = false },
+            shape = RoundedCornerShape(12.dp),
+            title = { Text("Foto da esportare") },
+            text = {
+                LazyColumn(Modifier.heightIn(max = 460.dp)) {
+                    val sections = if (g == null) listOf<Pair<String?, List<SessionItem>>>(null to ordered)
+                    else ordered.groupBy { it.values[g].orEmpty().trim() }.toList().map { (k, v) -> k to v }
+                    for ((title, list) in sections) {
+                        if (title != null) item(key = "g:$title") {
+                            // tocco sul gruppo: dentro o fuori tutte le sue foto
+                            val all = list.none { it.src in skip }
+                            Row(
+                                Modifier.fillMaxWidth().clickable {
+                                    if (all) skip.addAll(list.map { it.src }) else skip.removeAll(list.map { it.src }.toSet())
+                                }.padding(top = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(all, null)
+                                Text(title.ifEmpty { "senza valore" }, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                                Caption("${list.count { it.src !in skip }}/${list.size}")
+                            }
+                        }
+                        items(list, key = { it.src }) { item ->
+                            val on = item.src !in skip
+                            Row(
+                                Modifier.fillMaxWidth().clickable { if (on) skip.add(item.src) else skip.remove(item.src) }
+                                    .padding(start = if (title != null) 16.dp else 0.dp, top = 2.dp, bottom = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(on, null)
+                                PhotoThumb(Uri.parse(item.out), Modifier.size(44.dp))
+                                Text(
+                                    describe(item), style = MaterialTheme.typography.bodySmall, maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 8.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton({ choosing = false }) { Text("Fatto") } },
+            dismissButton = {
+                TextButton({ if (skip.isEmpty()) skip.addAll(r.items.map { it.src }) else skip.clear() }) {
+                    Text(if (skip.isEmpty()) "Nessuna" else "Tutte")
+                }
+            },
+        )
+        return
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -832,6 +890,21 @@ private fun OrderDialog(s: Session, r: Release, onConfirm: (PhotoOrder) -> Unit,
                     }
                     else -> Caption("Le foto restano nell'ordine in cui le hai scattate.", Modifier.padding(top = 8.dp))
                 }
+                // foto da includere: tutte, o solo alcune
+                Text("Foto da esportare", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 14.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Caption(
+                        if (skip.isEmpty()) "Tutte le ${r.items.size} foto" else "${r.items.size - skip.size} di ${r.items.size} foto",
+                        Modifier.weight(1f),
+                    )
+                    TextButton({ choosing = true }) { Text("Scegli…") }
+                }
+                if (pdf) {
+                    Text("Pagine del PDF", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 10.dp))
+                    FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for (f in PageFormat.entries) FilterChip(selected = page == f.id, onClick = { page = f.id }, label = { Text(f.label) })
+                    }
+                }
                 // gruppi: nel PDF ognuno si apre con un frontespizio
                 if (s.fields.isNotEmpty()) {
                     Text("Dividi in gruppi", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 14.dp))
@@ -870,9 +943,10 @@ private fun OrderDialog(s: Session, r: Release, onConfirm: (PhotoOrder) -> Unit,
                         if (mode == "manual") manual.map { it.src } else s.photoOrder.manual,
                         group,
                         if (group != null) groupList.toList() else emptyList(),
+                        skip.toList(), page,
                     )
                 )
-            }) { Text("Avanti") }
+            }, enabled = skip.size < r.items.size) { Text("Avanti") }
         },
         dismissButton = { TextButton(onDismiss) { Text("Annulla") } },
     )

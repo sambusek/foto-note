@@ -55,7 +55,23 @@ data class PhotoOrder(
     val groupBy: String? = null,
     /** Ordine dei gruppi scelto all'esportazione (valori del campo); i valori non elencati vanno dopo. */
     val groupOrder: List<String> = emptyList(),
+    /** Foto (originali) lasciate fuori da ZIP e PDF. */
+    val skip: List<String> = emptyList(),
+    /** Formato delle pagine del PDF, uguale per tutte: [PageFormat.id]. */
+    val page: String = PageFormat.A4P.id,
 )
+
+/** Formati di pagina del report PDF, in punti tipografici. */
+enum class PageFormat(val id: String, val label: String, val w: Float, val h: Float) {
+    A4P("A4P", "A4 verticale", 595f, 842f),
+    A4L("A4L", "A4 orizzontale", 842f, 595f),
+    A3P("A3P", "A3 verticale", 842f, 1191f),
+    A3L("A3L", "A3 orizzontale", 1191f, 842f);
+
+    companion object {
+        fun of(id: String) = entries.firstOrNull { it.id == id } ?: A4P
+    }
+}
 
 /** Confronto "naturale": P2 prima di P10, i vuoti in fondo. */
 object NaturalOrder : Comparator<String> {
@@ -81,7 +97,8 @@ object NaturalOrder : Comparator<String> {
  * Le foto nell'ordine scelto; con [PhotoOrder.groupBy] raggruppate per valore di quel campo
  * (per un campo a scelta nell'ordine delle voci, altrimenti in ordine naturale; i vuoti in fondo).
  */
-fun PhotoOrder.apply(items: List<SessionItem>, fields: List<NoteField> = emptyList()): List<SessionItem> {
+fun PhotoOrder.apply(all: List<SessionItem>, fields: List<NoteField> = emptyList()): List<SessionItem> {
+    val items = if (skip.isEmpty()) all else all.filter { it.src !in skip }
     val sorted = sortWithin(items)
     val g = groupBy ?: return sorted
     return groups(items, fields).flatMap { v -> sorted.filter { it.values[g].orEmpty().trim() == v } }
@@ -268,7 +285,8 @@ internal fun Session.toJson(): JSONObject {
         .put("photoOrder", JSONObject().put("mode", photoOrder.mode)
             .put("fields", JSONArray(photoOrder.fields)).put("manual", JSONArray(photoOrder.manual))
             .apply { photoOrder.groupBy?.let { put("groupBy", it) } }
-            .put("groupOrder", JSONArray(photoOrder.groupOrder)))
+            .put("groupOrder", JSONArray(photoOrder.groupOrder))
+            .put("skip", JSONArray(photoOrder.skip)).put("page", photoOrder.page))
         .put("presets", JSONArray().also { a ->
             presets.forEach { a.put(JSONObject().put("time", it.time).put("values", JSONObject(it.values as Map<*, *>))) }
         })
@@ -312,6 +330,8 @@ internal fun sessionFromJson(o: JSONObject): Session {
                 p.optJSONArray("manual").strings(),
                 p.optString("groupBy").ifBlank { null },
                 p.optJSONArray("groupOrder").strings(),
+                p.optJSONArray("skip").strings(),
+                p.optString("page", PageFormat.A4P.id),
             )
         } ?: PhotoOrder(),
         presets = o.optJSONArray("presets")?.let { a ->
