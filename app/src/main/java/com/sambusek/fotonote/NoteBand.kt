@@ -97,7 +97,7 @@ object AutoFields {
         val out = values.toMutableMap()
         val date = java.util.Date(takenMillis)
         for (f in fields) when (f.kind) {
-            FieldKind.INPUT, FieldKind.CHOICE -> {}
+            FieldKind.INPUT, FieldKind.CHOICE, FieldKind.COUNTER -> {}
             FieldKind.DATE -> out[f.id] = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.ITALY).format(date)
             FieldKind.TIME -> out[f.id] = java.text.SimpleDateFormat("HH:mm", java.util.Locale.ITALY).format(date)
             FieldKind.SESSION -> out[f.id] = sessionName
