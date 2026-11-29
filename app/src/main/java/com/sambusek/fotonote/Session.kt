@@ -434,6 +434,30 @@ object SessionStore {
         return added + shot
     }
 
+    /**
+     * Sostituisce nel sopralluogo la foto [old] con [new]: la nuova prende campi e nota della vecchia
+     * (i disegni no, erano sull'altra immagine), il suo posto nell'ordine a mano e il segnaposto in pianta.
+     * La vecchia esce dal sopralluogo ma resta nella Galleria.
+     */
+    fun replacePhoto(c: Context, s: Session, old: Uri, new: Uri) {
+        val (o, n) = old.toString() to new.toString()
+        val a = AnnotationStore.load(c, old)
+        val b = AnnotationStore.load(c, new)
+        AnnotationStore.save(
+            c, new, a?.note?.takeIf { it.isNotBlank() } ?: b?.note.orEmpty(), b?.strokes.orEmpty(), b?.outUri,
+            (b?.values.orEmpty() + a?.values.orEmpty()), b?.pad ?: Pad(),
+        )
+        val inSession = photos(c, s).any { it.uri == new }
+        var extra = s.extra
+        var removed = s.removed - n
+        if (o in extra) extra = extra - o else removed = removed + o
+        if (!inSession && n !in extra) extra = extra + n
+        val excluded = (s.excluded - o - n).let { if (o in s.excluded) it + n else it }
+        val manual = s.photoOrder.manual.filter { it != n }.map { if (it == o) n else it }
+        val pins = s.pins.toMutableMap().apply { remove(o)?.let { p -> if (n !in this) put(n, p) } }
+        save(c, s.copy(extra = extra, removed = removed, excluded = excluded, pins = pins, photoOrder = s.photoOrder.copy(manual = manual)))
+    }
+
     /** Numeri già assegnati nei campi progressivi, sulle foto della sessione diverse da [except]: campo → numeri. */
     fun usedNumbers(c: Context, s: Session, except: Uri): Map<String, Set<Int>> {
         val ids = s.fields.filter { it.kind == FieldKind.COUNTER }.map { it.id }

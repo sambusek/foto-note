@@ -172,6 +172,7 @@ private fun StagingScreen(s: Session, tick: MutableIntState, onClose: () -> Unit
     val included = photos.count { it.uri.toString() !in s.excluded }
 
     var picking by remember { mutableStateOf(false) }      // aggiunta di foto già scattate
+    var replacing by remember { mutableStateOf<Uri?>(null) }  // foto da sostituire con uno scatto migliore
     var layoutEdit by remember { mutableStateOf(false) }   // editor del layout delle note
     var selecting by remember { mutableStateOf(false) }    // selezione per il testo multiplo
     val selected = remember { mutableStateListOf<String>() }
@@ -199,6 +200,27 @@ private fun StagingScreen(s: Session, tick: MutableIntState, onClose: () -> Unit
     }
     if (showReleases) {
         ReleasesScreen(s, onBack = { showReleases = false; tick.intValue++ })
+        return
+    }
+    replacing?.let { old ->
+        PhotoGrid(
+            preselected = emptyList(), single = true, title = "Scegli la foto nuova", hidden = setOf(old),
+            onDone = { sel ->
+                val new = sel.first()
+                val drawn = AnnotationStore.load(ctx, old)?.strokes?.isNotEmpty() == true
+                scope.launch {
+                    withContext(Dispatchers.IO) { SessionStore.replacePhoto(ctx, s, old, new) }
+                    replacing = null
+                    refresh()
+                    Toast.makeText(
+                        ctx,
+                        "Foto sostituita: campi e nota sono passati alla nuova" + if (drawn) "; i disegni vanno rifatti" else "",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            },
+            onCancel = { replacing = null },
+        )
         return
     }
     if (picking) {
@@ -429,6 +451,11 @@ private fun StagingScreen(s: Session, tick: MutableIntState, onClose: () -> Unit
                                 SessionStore.save(ctx, s.copy(excluded = if (excluded) s.excluded - key else s.excluded + key))
                                 refresh()
                             },
+                        )
+                        // sostituita: uno scatto migliore prende campi e nota di questa
+                        DropdownMenuItem(
+                            text = { Text("Sostituisci con un'altra foto…") },
+                            onClick = { menu = false; replacing = p.uri },
                         )
                         // tolta: sparisce dal sopralluogo, ma resta nella Galleria
                         DropdownMenuItem(

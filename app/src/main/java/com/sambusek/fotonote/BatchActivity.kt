@@ -168,20 +168,24 @@ private fun BatchScreen(initial: List<Uri>, onClose: () -> Unit) {
 
 /** Foto del telefono (più recenti prima) con selezione multipla, numerata nell'ordine di scelta. */
 @Composable
-fun PhotoGrid(preselected: List<Uri>, onDone: (List<Uri>) -> Unit, onCancel: () -> Unit) {
+fun PhotoGrid(
+    preselected: List<Uri>, onDone: (List<Uri>) -> Unit, onCancel: () -> Unit,
+    /** Scelta di una sola foto: il tocco conferma subito. */
+    single: Boolean = false, title: String = "Scegli le foto", hidden: Set<Uri> = emptySet(),
+) {
     val ctx = LocalContext.current
     var onlyCamera by remember { mutableStateOf(true) }
     val selected = remember { mutableStateListOf<Uri>().apply { addAll(preselected) } }
     val photos by produceState(emptyList<Uri>(), onlyCamera) {
-        value = withContext(Dispatchers.IO) { MediaHelper.allPhotos(ctx.contentResolver, onlyCamera) }
+        value = withContext(Dispatchers.IO) { MediaHelper.allPhotos(ctx.contentResolver, onlyCamera) }.filter { it !in hidden }
     }
     BackHandler { onCancel() }
 
     AppScreen(
-        title = if (selected.isEmpty()) "Scegli le foto" else "${selected.size} selezionate",
+        title = if (selected.isEmpty() || single) title else "${selected.size} selezionate",
         subtitle = "${photos.size} ${if (onlyCamera) "foto della fotocamera" else "immagini"}",
         onBack = onCancel,
-        actions = { BarAction("Fatto", { onDone(selected.toList()) }, primary = true, enabled = selected.isNotEmpty()) },
+        actions = { if (!single) BarAction("Fatto", { onDone(selected.toList()) }, primary = true, enabled = selected.isNotEmpty()) },
     ) {
         Box(Modifier.padding(horizontal = 12.dp)) {
             SwitchRow("Solo foto della fotocamera", onlyCamera, { onlyCamera = !onlyCamera })
@@ -195,7 +199,7 @@ fun PhotoGrid(preselected: List<Uri>, onDone: (List<Uri>) -> Unit, onCancel: () 
         ) {
             items(photos, key = { it.toString() }) { u ->
                 val isSelected = u in selected
-                Box(Modifier.aspectRatio(1f).clickable { if (isSelected) selected.remove(u) else selected.add(u) }) {
+                Box(Modifier.aspectRatio(1f).clickable { if (single) onDone(listOf(u)) else if (isSelected) selected.remove(u) else selected.add(u) }) {
                     PhotoThumb(u, Modifier.fillMaxSize())
                     if (isSelected) {
                         Box(Modifier.matchParentSize().selectedOverlay(true))
