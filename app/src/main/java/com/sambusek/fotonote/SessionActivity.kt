@@ -911,7 +911,8 @@ private fun OrderDialog(s: Session, r: Release, pdf: Boolean, onConfirm: (PhotoO
         shape = RoundedCornerShape(12.dp),
         title = { Text("Ordine delle foto") },
         text = {
-            Column {
+            // tutto il contenuto scorre: con gruppi, formati e foto può superare l'altezza dello schermo
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for ((m, l) in listOf("taken" to "Di scatto", "fields" to "Per campi", "manual" to "A mano")) {
                         FilterChip(selected = mode == m, onClick = { mode = m }, label = { Text(l) })
@@ -934,7 +935,7 @@ private fun OrderDialog(s: Session, r: Release, pdf: Boolean, onConfirm: (PhotoO
                     }
                     "manual" -> {
                         Caption("Sposta le foto con le frecce.", Modifier.padding(top = 8.dp, bottom = 4.dp))
-                        LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                        LazyColumn(Modifier.heightIn(max = 320.dp)) {
                             itemsIndexed(manual, key = { _, it -> it.src }) { i, item ->
                                 Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text("${i + 1}", style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(26.dp))
