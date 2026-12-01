@@ -1,5 +1,6 @@
 package com.sambusek.fotonote
 
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.foundation.layout.size
