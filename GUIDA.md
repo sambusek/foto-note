@@ -20,7 +20,7 @@ Il **cantiere** raccoglie nel tempo i sopralluoghi dello stesso luogo, con le su
 - **Nuova revisione…** (toccando una tavola): carichi la versione aggiornata. Vale per i prossimi sopralluoghi; quelli chiusi restano sulla revisione che usavano. Un sopralluogo ancora aperto ti propone di passare alla nuova, con i pin nello stesso punto della pagina.
 - I sopralluoghi creati prima dei cantieri, e quelli veloci, stanno nel cantiere **Generico**.
 
-**Pin delle foto.** Nel sopralluogo apri ⋮ › **Planimetrie…**: scegli una foto nella striscia in basso e tocca la pianta nel punto in cui l'hai scattata; si passa da soli alla foto successiva senza pin. Con due dita ingrandisci e sposti la pianta. Toccando un pin scegli la sua foto. I pin già messi sono **bloccati**: per spostarne uno tienilo premuto (oppure tocca **Sposta**), comincia a pulsare e il tocco successivo sulla pianta lo sposta; poi torna bloccato. Dall'editor di una foto c'è anche ⋮ › **Posiziona sulla pianta…**.
+**Pin delle foto.** Nel sopralluogo apri ⋮ › **Planimetrie…**: scegli una foto nella striscia in basso e tocca la pianta nel punto in cui l'hai scattata; si passa da soli alla foto successiva senza pin. Con due dita ingrandisci e sposti la pianta. Toccando un pin scegli la sua foto. I pin già messi sono **bloccati**: per spostarne uno tienilo premuto (oppure tocca **Sposta**), comincia a pulsare e il tocco successivo sulla pianta lo sposta; poi torna bloccato. Con **Cono** orienti il cono ottico: trascina il dito sulla pianta verso ciò che la foto inquadra e il cono lo segue; **Fatto** per chiudere, **Senza cono** per toglierlo. Dall'editor di una foto c'è anche ⋮ › **Posiziona sulla pianta…**.
 
 ## Fare un sopralluogo
 
@@ -65,7 +65,7 @@ Tocca una foto della griglia per aprirla nell'editor. Le modifiche si salvano qu
 - **Note e campi**: il pulsante delle note apre il testo libero e i campi del layout (es. Piano, Locale). Su tablet in orizzontale il pannello sta di lato.
 - **Foto dopo foto**: con le frecce colorate, o scorrendo, passi alla foto precedente o successiva senza tornare alla griglia.
 - **Tela e ritaglio**: ⋮ › **Tela e ritaglio…** mostra la cornice della foto con le maniglie. Trascinando un bordo verso l'esterno aggiungi spazio bianco (per schizzi e quote), verso l'interno ritagli la foto; la parte tagliata resta visibile in trasparenza finché sei in questa modalità. ⋮ › **Ripristina la foto intera** annulla tutto. La foto originale non viene mai toccata.
-- **Stessa nota su più foto**: nella griglia del sopralluogo usa il pulsante del testo, seleziona le foto e scrivi una volta sola.
+- **Campi di più foto insieme**: nella griglia del sopralluogo usa il pulsante del testo, seleziona le foto e tocca **Campi…**. Vedi tutti i campi e la nota: dove le foto hanno valori diversi c'è scritto «Valori diversi». Cambia solo quelli che ti servono (anche più di uno); gli altri restano come sono. La freccia accanto a un campo toccato lo riporta com'era.
 
 Il testo e i campi finiscono in bianco su una fascia nera aggiunta sopra o sotto la foto: l'immagine originale non viene coperta né modificata.
 

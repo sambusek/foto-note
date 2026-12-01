@@ -1,5 +1,7 @@
 package com.sambusek.fotonote
 
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -381,51 +383,60 @@ private fun CopyFromButton(sources: List<FieldSource>, onPick: (FieldSource) -> 
 
 /** Dialogo per dare lo stesso testo a più foto: nota libera o uno dei campi del layout. */
 @OptIn(ExperimentalMaterial3Api::class)
+/** Chiave della nota libera in [MultiFieldsDialog]. */
+const val NOTE_KEY = "\u0000nota"
+
+/**
+ * Modifica di più campi su più foto insieme. [initial]: per ogni campo (e [NOTE_KEY]) il valore comune
+ * alle foto, o null se le foto hanno valori diversi. Si applicano solo i campi toccati.
+ */
 @Composable
-fun MultiTextDialog(
+fun MultiFieldsDialog(
     count: Int,
     fields: List<NoteField>,
-    initialFor: (String?) -> String,
-    onConfirm: (fieldId: String?, text: String) -> Unit,
+    initial: Map<String, String?>,
+    onConfirm: (Map<String, String>) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var target by remember { mutableStateOf<String?>(null) } // null = nota libera
-    var text by remember(target) { mutableStateOf(initialFor(target)) }
+    val values = remember { mutableStateMapOf<String, String>().apply { initial.forEach { (k, v) -> put(k, v.orEmpty()) } } }
+    val edited = remember { mutableStateListOf<String>() }
+    val cs = MaterialTheme.colorScheme
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(12.dp),
-        title = { Text("Testo per $count foto") },
+        title = { Text("Campi di $count foto") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
-                    "Sostituisce il testo scelto sulle foto selezionate; il resto e i disegni restano. " +
-                        "Lascia vuoto per toglierlo.",
+                    "Cambia solo i campi che vuoi: gli altri, i disegni e il resto restano come sono. " +
+                        "Un campo svuotato viene tolto da tutte le foto scelte.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                if (fields.isNotEmpty()) Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    for ((id, name) in listOf<Pair<String?, String>>(null to "Nota") + fields.map { it.id to it.label }) {
-                        FilterChip(selected = target == id, onClick = { target = id }, label = { Text(name) })
+                for ((key, label, options) in fields.map { Triple(it.id, it.label.ifBlank { it.kind.defaultLabel }, it.options) } +
+                    listOf(Triple(NOTE_KEY, "Nota", emptyList()))) {
+                    val mixed = initial[key] == null && key !in edited
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            label, style = MaterialTheme.typography.labelLarge,
+                            color = if (key in edited) cs.primary else cs.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(84.dp).padding(end = 8.dp),
+                        )
+                        val change: (String) -> Unit = { v -> values[key] = v; if (key !in edited) edited.add(key) }
+                        val hint = if (mixed) "Valori diversi" else if (options.isEmpty()) "Vuoto" else "Nessuna scelta"
+                        if (key == NOTE_KEY) CompactField(values[key].orEmpty(), change, hint, Modifier.weight(1f), singleLine = false)
+                        else ChoiceField(values[key].orEmpty(), change, hint, options, Modifier.weight(1f))
+                        if (key in edited) IconButton({ edited.remove(key); values[key] = initial[key].orEmpty() }) {
+                            Icon(AppIcons.Undo, "Lascia com'era")
+                        }
                     }
                 }
-                val options = fields.firstOrNull { it.id == target }?.options.orEmpty()
-                if (options.isNotEmpty()) Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    for (o in options) FilterChip(selected = text == o, onClick = { text = o }, label = { Text(o) })
-                    FilterChip(selected = text.isEmpty(), onClick = { text = "" }, label = { Text("Nessuna") })
-                }
-                if (options.isEmpty()) OutlinedTextField(
-                    value = text, onValueChange = { text = it }, placeholder = { Text("Scrivi qui") },
-                    minLines = 2, shape = RoundedCornerShape(4.dp),
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                )
             }
         },
-        confirmButton = { TextButton({ onConfirm(target, text.trim()) }) { Text("Applica") } },
+        confirmButton = {
+            TextButton({ onConfirm(edited.associateWith { values[it].orEmpty().trim() }) }, enabled = edited.isNotEmpty()) {
+                Text(if (edited.isEmpty()) "Applica" else "Applica (${edited.size})")
+            }
+        },
         dismissButton = { TextButton(onDismiss) { Text("Annulla") } },
     )
 }

@@ -328,42 +328,44 @@ private fun StagingScreen(s: Session, tick: MutableIntState, onClose: () -> Unit
         onDismiss = { askClose = false },
     )
 
-    if (multiOpen) MultiTextDialog(
-        count = selected.size,
-        fields = s.fields.filter { !it.auto && it.kind != FieldKind.COUNTER },
-        // se le foto scelte hanno già tutte lo stesso testo, si parte da quello
-        initialFor = { fieldId ->
-            selected.map { k ->
-                val a = AnnotationStore.load(ctx, Uri.parse(k))
-                if (fieldId == null) a?.note.orEmpty() else a?.values?.get(fieldId).orEmpty()
-            }.distinct().singleOrNull().orEmpty()
-        },
-        onConfirm = { fieldId, text ->
-            multiOpen = false
-            val targets = selected.toList()
-            scope.launch {
-                withContext(Dispatchers.IO) {
-                    for (k in targets) {
-                        val uri = Uri.parse(k)
-                        val a = AnnotationStore.load(ctx, uri)
-                        val strokes = a?.strokes.orEmpty()
-                        if (fieldId == null) AnnotationStore.saveDraft(ctx, uri, text, strokes)
-                        else AnnotationStore.saveDraft(
-                            ctx, uri, a?.note.orEmpty(), strokes, a?.values.orEmpty() + (fieldId to text)
-                        )
-                    }
-                }
-                Toast.makeText(ctx, "Testo aggiornato su ${targets.size} foto", Toast.LENGTH_SHORT).show()
-                endSelection()
-                refresh()
+    if (multiOpen) {
+        val editable = s.fields.filter { !it.auto && it.kind != FieldKind.COUNTER }
+        // valore comune alle foto scelte, o null se differiscono
+        val initial = remember(selected.toList()) {
+            val ann = selected.map { AnnotationStore.load(ctx, Uri.parse(it)) }
+            (editable.map { it.id } + NOTE_KEY).associateWith { id ->
+                ann.map { a -> if (id == NOTE_KEY) a?.note.orEmpty() else a?.values?.get(id).orEmpty() }.distinct().singleOrNull()
             }
-        },
-        onDismiss = { multiOpen = false },
-    )
+        }
+        MultiFieldsDialog(
+            count = selected.size,
+            fields = editable,
+            initial = initial,
+            onConfirm = { edits ->
+                multiOpen = false
+                val targets = selected.toList()
+                scope.launch {
+                    withContext(Dispatchers.IO) {
+                        for (k in targets) {
+                            val uri = Uri.parse(k)
+                            val a = AnnotationStore.load(ctx, uri)
+                            val vals = a?.values.orEmpty().toMutableMap()
+                            edits.forEach { (id, v) -> if (id != NOTE_KEY) { if (v.isEmpty()) vals.remove(id) else vals[id] = v } }
+                            AnnotationStore.saveDraft(ctx, uri, edits[NOTE_KEY] ?: a?.note.orEmpty(), a?.strokes.orEmpty(), vals)
+                        }
+                    }
+                    Toast.makeText(ctx, "${edits.size} ${if (edits.size == 1) "campo aggiornato" else "campi aggiornati"} su ${targets.size} foto", Toast.LENGTH_SHORT).show()
+                    endSelection()
+                    refresh()
+                }
+            },
+            onDismiss = { multiOpen = false },
+        )
+    }
 
     AppScreen(
         title = if (selecting) "${selected.size} selezionate" else s.name,
-        subtitle = if (selecting) "Tocca le foto a cui dare lo stesso testo"
+        subtitle = if (selecting) "Tocca le foto di cui cambiare i campi"
         else "${if (s.paused) "In pausa" else "In corso"} · $included foto · ${annotated.size} annotate",
         onBack = { if (selecting) endSelection() else onClose() },
         actions = {
@@ -372,7 +374,7 @@ private fun StagingScreen(s: Session, tick: MutableIntState, onClose: () -> Unit
                     selected.clear()
                     selected.addAll(photos.map { it.uri.toString() }.filter { it !in s.excluded })
                 })
-                BarAction("Testo…", { multiOpen = true }, primary = true, enabled = selected.isNotEmpty())
+                BarAction("Campi…", { multiOpen = true }, primary = true, enabled = selected.isNotEmpty())
             }
         },
         toolbar = if (selecting) null else {
@@ -383,7 +385,7 @@ private fun StagingScreen(s: Session, tick: MutableIntState, onClose: () -> Unit
                     { SessionStore.togglePause(ctx, s); refresh() },
                 )
                 ToolIcon(AppIcons.Camera, "Fotocamera", { openCamera(ctx) }, enabled = !s.paused)
-                ToolIcon(AppIcons.TextFields, "Testo su più foto", { selecting = true }, enabled = included > 0)
+                ToolIcon(AppIcons.TextFields, "Modifica i campi di più foto", { selecting = true }, enabled = included > 0)
                 OverflowMenu(
                     listOfNotNull(
                         if (s.versions.isNotEmpty()) "Versioni emesse (${s.versions.size})…" to { showReleases = true } else null,

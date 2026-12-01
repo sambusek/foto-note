@@ -17,6 +17,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -115,6 +117,9 @@ private fun PlanScreen(sessionId: String, startPhoto: String?, tick: MutableIntS
     var selected by remember { mutableStateOf(startPhoto) }
     // un pin già messo è bloccato: si sblocca tenendolo premuto (o con «Sposta») e allora pulsa
     var unlocked by remember { mutableStateOf<String?>(null) }
+    // orientamento del cono ottico: la foto in corso e l'angolo provvisorio mentre si trascina
+    var aiming by remember { mutableStateOf<String?>(null) }
+    var aimAngle by remember { mutableStateOf<Float?>(null) }
     var busy by remember { mutableStateOf<String?>(null) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -170,12 +175,25 @@ private fun PlanScreen(sessionId: String, startPhoto: String?, tick: MutableIntS
         )
         val numbers = photos.withIndex().associate { it.value.uri.toString() to it.index + 1 }
         PlanCanvas(
-            site.id, rev, s.pins.filter { it.value.plan == plan.id }, numbers, selected,
+            site.id, rev,
+            s.pins.filter { it.value.plan == plan.id }.mapValues { (k, p) -> if (k == aiming && aimAngle != null) p.copy(dir = aimAngle) else p },
+            numbers, selected,
             Modifier.weight(1f).fillMaxWidth(),
             unlocked = unlocked,
-            onPinTap = { selected = it; if (unlocked != it) unlocked = null },
+            aiming = aiming,
+            onAim = { a, final ->
+                aimAngle = a
+                val key = aiming
+                if (final && key != null) {
+                    s.pins[key]?.let { p -> SessionStore.save(ctx, s.copy(pins = s.pins + (key to p.copy(dir = a)))) }
+                    aimAngle = null
+                    refresh++
+                }
+            },
+            onPinTap = { selected = it; if (unlocked != it) unlocked = null; aiming = null },
             onPinLongPress = { key ->
                 selected = key
+                aiming = null
                 if (s.open) unlocked = key
                 else Toast.makeText(ctx, "Il sopralluogo è chiuso: i pin non si modificano", Toast.LENGTH_SHORT).show()
             },
@@ -202,9 +220,15 @@ private fun PlanScreen(sessionId: String, startPhoto: String?, tick: MutableIntS
         )
         PhotoStrip(
             photos, s, plan, selected, numbers, unlocked,
-            onSelect = { selected = it; unlocked = null },
-            onUnlock = { key -> unlocked = if (unlocked == key) null else key },
-            onRemovePin = { key -> unlocked = null; SessionStore.save(ctx, s.copy(pins = s.pins - key)); refresh++ },
+            aiming = aiming,
+            onSelect = { selected = it; unlocked = null; aiming = null },
+            onUnlock = { key -> aiming = null; unlocked = if (unlocked == key) null else key },
+            onAimToggle = { key -> unlocked = null; aimAngle = null; aiming = if (aiming == key) null else key },
+            onClearCone = { key ->
+                s.pins[key]?.let { p -> SessionStore.save(ctx, s.copy(pins = s.pins + (key to p.copy(dir = null)))) }
+                aiming = null; refresh++
+            },
+            onRemovePin = { key -> unlocked = null; aiming = null; SessionStore.save(ctx, s.copy(pins = s.pins - key)); refresh++ },
             onOpen = { key -> ctx.startActivity(EditorActivity.intent(ctx, Uri.parse(key), s.id)) },
         )
     }
@@ -220,6 +244,9 @@ private fun PlanCanvas(
     selected: String?,
     modifier: Modifier,
     unlocked: String?,
+    /** Foto di cui si orienta il cono: trascinando sulla tavola il cono segue il dito. */
+    aiming: String?,
+    onAim: (angle: Float, final: Boolean) -> Unit,
     onPinTap: (String) -> Unit,
     onPinLongPress: (String) -> Unit,
     onPlace: (Float, Float) -> Unit,
@@ -267,6 +294,30 @@ private fun PlanCanvas(
                         scale = ns
                     }
                 }
+                .pointerInput(rev.id, aiming) {
+                    // orientamento: angolo dal pin al dito, 0° verso l'alto, in senso orario
+                    val key = aiming ?: return@pointerInput
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        fun angle(p: Offset): Float? {
+                            val pin = pins[key] ?: return null
+                            val c = origin + Offset(pin.x * img.width, pin.y * img.height) * scale
+                            val d = p - c
+                            if (d.getDistance() < 4.dp.toPx()) return null
+                            return ((Math.toDegrees(kotlin.math.atan2(d.x.toDouble(), -d.y.toDouble())) + 360) % 360).toFloat()
+                        }
+                        var last = angle(down.position)
+                        last?.let { onAim(it, false) }
+                        down.consume()
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            val ch = ev.changes.first()
+                            if (!ch.pressed) { last?.let { onAim(it, true) }; ch.consume(); break }
+                            angle(ch.position)?.let { last = it; onAim(it, false) }
+                            ch.consume()
+                        }
+                    }
+                }
                 .pointerInput(rev.id, pins, selected, unlocked) {
                     // il pin più vicino entro un dito
                     fun hit(p: Offset) = pins.entries.minByOrNull { (_, pin) ->
@@ -302,8 +353,12 @@ private fun PlanCanvas(
                 val sel = key == selected
                 val rr = if (sel) r * 1.35f else r
                 pin.dir?.let { d ->
-                    // cono della direzione dello scatto
-                    drawArc(cs.primary.copy(alpha = 0.3f), d - 90f - 25f, 50f, true, c - Offset(rr * 3, rr * 3), androidx.compose.ui.geometry.Size(rr * 6, rr * 6))
+                    // cono ottico: verso ciò che la foto inquadra
+                    val len = rr * (if (key == aiming) 7f else 5f)
+                    val tl = c - Offset(len, len)
+                    val sz = androidx.compose.ui.geometry.Size(len * 2, len * 2)
+                    drawArc(cs.primary.copy(alpha = if (key == aiming) 0.4f else 0.28f), d - 90f - 30f, 60f, true, tl, sz)
+                    drawArc(cs.primary.copy(alpha = 0.8f), d - 90f - 30f, 60f, true, tl, sz, style = Stroke(1.5.dp.toPx()))
                 }
                 drawCircle(Color.White, rr + 2.dp.toPx(), c)
                 drawCircle(if (sel) cs.primary else cs.primary.copy(alpha = 0.85f), rr, c)
@@ -330,8 +385,11 @@ private fun PhotoStrip(
     selected: String?,
     numbers: Map<String, Int>,
     unlocked: String?,
+    aiming: String?,
     onSelect: (String) -> Unit,
     onUnlock: (String) -> Unit,
+    onAimToggle: (String) -> Unit,
+    onClearCone: (String) -> Unit,
     onRemovePin: (String) -> Unit,
     onOpen: (String) -> Unit,
 ) {
@@ -343,22 +401,28 @@ private fun PhotoStrip(
     }
     Column(Modifier.fillMaxWidth().background(cs.surface).padding(vertical = 6.dp)) {
         val pin = selected?.let { s.pins[it] }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
             Caption(
                 when {
                     selected == null -> "Scegli una foto e tocca la pianta nel punto in cui l'hai scattata."
+                    aiming == selected -> "Foto ${numbers[selected]}: trascina sulla pianta verso ciò che inquadra; il cono segue il dito."
                     pin == null -> "Foto ${numbers[selected]}: tocca la pianta per posizionarla."
                     unlocked == selected -> "Foto ${numbers[selected]}: pin sbloccato, tocca il punto in cui spostarlo."
                     pin.plan != plan.id -> "Foto ${numbers[selected]}: è su un'altra tavola. «Sposta» per portarla qui."
                     else -> "Foto ${numbers[selected]}: pin bloccato. Tienilo premuto o tocca «Sposta» per spostarlo."
                 },
-                Modifier.weight(1f),
             )
-            if (selected != null) {
-                BarAction("Apri", { onOpen(selected) })
-                if (pin != null && s.open) {
-                    BarAction(if (unlocked == selected) "Blocca" else "Sposta", { onUnlock(selected) })
-                    BarAction("Togli", { onRemovePin(selected) })
+            if (selected != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                if (aiming == selected) {
+                    if (pin?.dir != null) BarAction("Senza cono", { onClearCone(selected) })
+                    BarAction("Fatto", { onAimToggle(selected) }, primary = true)
+                } else {
+                    BarAction("Apri", { onOpen(selected) })
+                    if (pin != null && s.open && pin.plan == plan.id) BarAction("Cono", { onAimToggle(selected) })
+                    if (pin != null && s.open) {
+                        BarAction(if (unlocked == selected) "Blocca" else "Sposta", { onUnlock(selected) })
+                        BarAction("Togli", { onRemovePin(selected) })
+                    }
                 }
             }
         }
