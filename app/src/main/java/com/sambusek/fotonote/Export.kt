@@ -122,6 +122,21 @@ object PdfReport {
 
         fun image(x: Float, y: Float, w: Float, h: Float) =
             raw("q ${n(w)} 0 0 ${n(h)} ${n(x)} ${n(y)} cm /Im0 Do Q\n")
+
+        /** Pallino rosso con il numero del pin, centrato in ([cx], [cy]). */
+        fun badge(cx: Float, cy: Float, r: Float, number: Int) {
+            val k = r * 0.5523f
+            raw(
+                "q 0.70 0.15 0.12 rg ${n(cx + r)} ${n(cy)} m " +
+                    "${n(cx + r)} ${n(cy + k)} ${n(cx + k)} ${n(cy + r)} ${n(cx)} ${n(cy + r)} c " +
+                    "${n(cx - k)} ${n(cy + r)} ${n(cx - r)} ${n(cy + k)} ${n(cx - r)} ${n(cy)} c " +
+                    "${n(cx - r)} ${n(cy - k)} ${n(cx - k)} ${n(cy - r)} ${n(cx)} ${n(cy - r)} c " +
+                    "${n(cx + k)} ${n(cy - r)} ${n(cx + r)} ${n(cy - k)} ${n(cx + r)} ${n(cy)} c f Q\n"
+            )
+            val t = number.toString()
+            val size = r * 1.05f
+            raw("BT 1 g /F2 ${n(size)} Tf ${n(cx - t.length * size * 0.28f)} ${n(cy - size * 0.36f)} Td ($t) Tj ET\n")
+        }
     }
 
     /** Larghezza approssimata di un testo in Helvetica (per ridurre i titoli lunghi). */
@@ -225,6 +240,52 @@ object PdfReport {
             }
             page(pw, ph, pageContent, null)
 
+            /** Aggiunge un'immagine JPEG al file: id, larghezza, altezza. */
+            fun addImage(bmp: Bitmap, quality: Int = 82): Triple<Int, Int, Int> {
+                val jpg = ByteArrayOutputStream()
+                bmp.compress(Bitmap.CompressFormat.JPEG, quality, jpg)
+                val id = next++
+                stream(
+                    id,
+                    "/Type /XObject /Subtype /Image /Width ${bmp.width} /Height ${bmp.height} " +
+                        "/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode ",
+                    jpg.toByteArray(),
+                )
+                return Triple(id, bmp.width, bmp.height)
+            }
+
+            // --- planimetrie riepilogative: le foto posizionate, con il numero che hanno nel report ---
+            val site = SiteStore.of(c, s)
+            val numberOf = r.items.withIndex().associate { (i, it) -> it.src to i + 1 }
+            val placed = r.items.mapNotNull { item -> s.pins[item.src]?.let { item.src to it } }
+                .filter { (_, p) -> site.plans.any { it.id == p.plan } }
+            val sheets = placed.groupBy { (_, p) -> p.plan to p.rev }
+                .toList().sortedBy { (k, _) -> site.plans.indexOfFirst { it.id == k.first } }
+            for ((key, list) in sheets) {
+                val plan = site.plans.first { it.id == key.first }
+                val rev = plan.rev(key.second)
+                val base = runCatching { PlanRender.bitmap(c, site.id, rev, 3000) }.getOrNull() ?: continue
+                val bmp = base.copy(Bitmap.Config.ARGB_8888, true)
+                PlanSheet.drawPins(bmp, list.map { (src, p) -> numberOf.getValue(src) to p })
+                val (imageId, iw, ih) = addImage(bmp, 85)
+                bmp.recycle()
+                val ct = Content()
+                ct.text(true, 10f, MARGIN, ph - MARGIN - 8f, "${s.name.take(60)} · ${r.label}")
+                val title = "Planimetria · ${plan.name}"
+                ct.text(true, fit(title, 16f, cw * 0.7f), MARGIN, ph - MARGIN - 30f, title)
+                val n = list.size
+                ct.text(
+                    false, 10f, MARGIN, MARGIN - 6f,
+                    "${if (n == 1) "1 foto" else "$n foto"} · revisione del ${dayFmt.format(Date(rev.time))} · ${rev.source.take(70)}", 0.4f,
+                )
+                val boxW = pw - 2 * MARGIN
+                val boxH = ph - 2 * MARGIN - 50f
+                val k = minOf(boxW / iw, boxH / ih)
+                ct.image(MARGIN + (boxW - iw * k) / 2, MARGIN + 8f + (boxH - ih * k) / 2, iw * k, ih * k)
+                page(pw, ph, ct, imageId)
+            }
+            val planName = placed.associate { (src, p) -> src to (site.plans.firstOrNull { it.id == p.plan }?.name ?: "") }
+
             // --- una foto per pagina; con i gruppi, un frontespizio prima di ognuno ---
             val total = r.items.size
             val groupField = s.photoOrder.groupBy?.let { g -> s.fields.firstOrNull { it.id == g } }
@@ -249,21 +310,18 @@ object PdfReport {
                     AnnotationIO.loadBitmap(c.contentResolver, Uri.parse(item.out), IMG_MAX_SIDE)
                 }.getOrNull()
                 if (bmp != null) {
-                    val jpg = ByteArrayOutputStream()
-                    bmp.compress(Bitmap.CompressFormat.JPEG, 82, jpg)
-                    val iw = bmp.width
-                    val ih = bmp.height
+                    val (imageId, iw, ih) = addImage(bmp)
                     bmp.recycle()
-                    val imageId = next++
-                    stream(
-                        imageId,
-                        "/Type /XObject /Subtype /Image /Width $iw /Height $ih " +
-                            "/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode ",
-                        jpg.toByteArray(),
-                    )
                     val ct = Content()
                     ct.text(true, 10f, MARGIN, ph - MARGIN - 8f, "${s.name.take(60)} · ${r.label}")
                     ct.text(false, 10f, pw - MARGIN - 60f, ph - MARGIN - 8f, "${i + 1} / $total", 0.3f)
+                    // posizionata in pianta: il suo pallino, con il numero che ha nelle planimetrie
+                    planName[item.src]?.let { name ->
+                        val label = "in pianta: ${name.take(40)}"
+                        val lx = pw - MARGIN - 80f - label.length * 10f * 0.5f
+                        ct.text(false, 10f, lx, ph - MARGIN - 8f, label, 0.3f)
+                        ct.badge(lx - 14f, ph - MARGIN - 4.5f, 9f, i + 1)
+                    }
                     ct.text(false, 8f, MARGIN, MARGIN - 6f, item.name, 0.4f)
                     val boxW = pw - 2 * MARGIN
                     val boxH = ph - 2 * MARGIN - 28f
@@ -287,6 +345,46 @@ object PdfReport {
             out.w("0000000000 65535 f \n")
             for (id in 1 until count) out.w(String.format(Locale.US, "%010d 00000 n \n", offsets[id] ?: 0L))
             out.w("trailer\n<< /Size $count /Root 1 0 R >>\nstartxref\n$xref\n%%EOF\n")
+        }
+    }
+}
+
+/** Disegno dei pin sulle planimetrie del report. */
+internal object PlanSheet {
+    /** Pin numerati, con il cono ottico se c'è, sull'immagine della tavola. */
+    fun drawPins(bmp: Bitmap, pins: List<Pair<Int, Pin>>) {
+        val cv = android.graphics.Canvas(bmp)
+        val side = maxOf(bmp.width, bmp.height)
+        val r = side * 0.008f
+        val red = android.graphics.Color.rgb(179, 38, 30)
+        val fill = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = red }
+        val cone = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = red; alpha = 70 }
+        val edge = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = red; style = android.graphics.Paint.Style.STROKE; strokeWidth = r * 0.15f
+        }
+        val ring = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE }
+        val txt = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE; textAlign = android.graphics.Paint.Align.CENTER
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }
+        // prima i coni, poi i pallini sopra
+        for ((_, p) in pins) p.dir?.let { d ->
+            val cx = p.x * bmp.width
+            val cy = p.y * bmp.height
+            val len = r * 5f
+            val box = android.graphics.RectF(cx - len, cy - len, cx + len, cy + len)
+            cv.drawArc(box, d - 90f - 30f, 60f, true, cone)
+            cv.drawArc(box, d - 90f - 30f, 60f, true, edge)
+        }
+        for ((num, p) in pins) {
+            val cx = p.x * bmp.width
+            val cy = p.y * bmp.height
+            val label = num.toString()
+            val rr = if (label.length > 2) r * 1.25f else r
+            cv.drawCircle(cx, cy, rr * 1.18f, ring)
+            cv.drawCircle(cx, cy, rr, fill)
+            txt.textSize = rr * (if (label.length > 2) 0.95f else 1.15f)
+            cv.drawText(label, cx, cy - (txt.descent() + txt.ascent()) / 2, txt)
         }
     }
 }

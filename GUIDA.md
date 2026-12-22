@@ -105,7 +105,7 @@ Le foto annotate non vengono salvate una per una: escono tutte insieme quando em
 Da un sopralluogo chiuso puoi creare e condividere:
 
 - **ZIP** delle foto, con i nomi dei file costruiti come vuoi da numero, nome originale, sopralluogo, utente, data, ora e campi (es. `01_P3_Bagno.jpg`);
-- **Report PDF** con le foto annotate, le loro note e la nota generale.
+- **Report PDF** con le foto annotate, le loro note e la nota generale. Se hai posizionato foto in pianta, dopo la copertina ci sono le **planimetrie riepilogative**: una pagina per tavola con i pin numerati e i coni ottici. Il numero del pin è quello della foto nel report, e sulla pagina della foto un pallino rosso con lo stesso numero ricorda su quale tavola si trova.
 
 Se il layout ha un **numero progressivo**, prima di emettere una versione, consolidare o esportare Pastashoot avvisa se qualche foto è rimasta senza numero: con **Rivedi** apri l'editor solo su quelle foto e le scorri con le frecce. Se correggi una versione già emessa, emettine una nuova per esportarla con i numeri.
 
