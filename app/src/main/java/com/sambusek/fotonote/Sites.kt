@@ -21,7 +21,7 @@ data class PlanRev(
 /** Una tavola (planimetria) del cantiere; l'ultima revisione è quella attuale. */
 data class Plan(
     val id: String, val name: String, val revisions: List<PlanRev>,
-    /** Valori che la tavola dà ai campi delle foto posizionate su di essa: id del campo del cantiere → voce (es. Piano → 3). */
+    /** Valori che la tavola dà ai campi delle foto posizionate su di essa: nome del campo → voce (es. Piano → 3). */
     val tags: Map<String, String> = emptyMap(),
 ) {
     val current: PlanRev get() = revisions.last()
@@ -270,13 +270,22 @@ object PlanFields {
     /** I valori che la tavola del [pin] dà ai campi del sopralluogo [s]: id del campo del sopralluogo → valore. */
     fun valuesFor(site: Site, s: Session, pin: Pin): Map<String, String> {
         val plan = site.plans.firstOrNull { it.id == pin.plan } ?: return emptyMap()
-        return plan.tags.mapNotNull { (fid, v) ->
-            // stesso campo del cantiere, o un campo del sopralluogo con lo stesso nome
-            val label = site.fields.firstOrNull { it.id == fid }?.label?.trim()
-            val f = s.fields.firstOrNull { it.id == fid }
-                ?: s.fields.firstOrNull { !label.isNullOrEmpty() && it.label.trim().equals(label, ignoreCase = true) }
+        return plan.tags.mapNotNull { (k, v) ->
+            // il campo del sopralluogo con quel nome (o, per le associazioni più vecchie, con quell'id)
+            val f = s.fields.firstOrNull { it.label.trim().equals(k.trim(), ignoreCase = true) } ?: s.fields.firstOrNull { it.id == k }
             f?.let { it.id to v }
         }.toMap()
+    }
+
+    /**
+     * I campi a scelta che una tavola del cantiere può compilare: quelli del cantiere e quelli dei suoi
+     * sopralluoghi, uno per nome, con le voci di tutti.
+     */
+    fun choiceFields(c: Context, site: Site): List<Pair<String, List<String>>> {
+        val all = site.fields + SessionStore.all(c).filter { (it.siteId ?: SiteStore.GENERIC) == site.id }.flatMap { it.fields }
+        return all.filter { it.kind == FieldKind.CHOICE && it.label.isNotBlank() }
+            .groupBy { it.label.trim().lowercase() }
+            .map { (_, fs) -> fs.first().label.trim() to fs.flatMap { it.options }.distinct() }
     }
 
     /** Scrive i valori della tavola sulla foto [key]; con [overwrite] falso tocca solo i campi vuoti. Vero se cambia qualcosa. */

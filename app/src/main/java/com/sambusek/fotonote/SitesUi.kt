@@ -197,7 +197,7 @@ fun SiteScreen(id: String, onBack: () -> Unit) {
             },
             dismissButton = {
                 Column {
-                    if (site.fields.any { it.kind == FieldKind.CHOICE }) TextButton({ planMenu = null; tagPlan = p }) { Text("Campi della tavola…") }
+                    TextButton({ planMenu = null; tagPlan = p }) { Text("Campi della tavola…") }
                     TextButton({ planMenu = null; renamePlan = p }) { Text("Rinomina") }
                     TextButton({ planMenu = null; SiteStore.removePlan(ctx, id, p.id); tick++ }) { Text("Togli dal cantiere") }
                 }
@@ -205,21 +205,30 @@ fun SiteScreen(id: String, onBack: () -> Unit) {
         )
     }
     tagPlan?.let { p ->
-        val choices = site.fields.filter { it.kind == FieldKind.CHOICE }
-        val values = remember(p.id) { mutableStateMapOf<String, String>().apply { putAll(p.tags) } }
+        val choices = remember(p.id) { PlanFields.choiceFields(ctx, site) }
+        // le associazioni vecchie per id diventano per nome
+        val values = remember(p.id) {
+            mutableStateMapOf<String, String>().apply {
+                p.tags.forEach { (k, v) -> put(site.fields.firstOrNull { it.id == k }?.label?.trim() ?: k, v) }
+            }
+        }
         AlertDialog(
             onDismissRequest = { tagPlan = null },
             shape = RoundedCornerShape(12.dp),
             title = { Text("Campi della tavola") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text("Le foto che posizioni su «${p.name}» prendono questi valori.", style = MaterialTheme.typography.bodyMedium)
-                    for (f in choices) Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (choices.isEmpty()) Text(
+                        "Né il cantiere né i suoi sopralluoghi hanno campi a scelta (es. Piano con le voci 3 e 4). " +
+                            "Aggiungine uno in Campi e layout, poi torna qui.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    ) else Text("Le foto che posizioni su «${p.name}» prendono questi valori.", style = MaterialTheme.typography.bodyMedium)
+                    for ((label, options) in choices) Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            f.label.ifBlank { f.kind.defaultLabel }, style = MaterialTheme.typography.labelLarge,
+                            label, style = MaterialTheme.typography.labelLarge,
                             maxLines = 1, modifier = Modifier.width(96.dp).padding(end = 8.dp),
                         )
-                        ChoiceField(values[f.id].orEmpty(), { values[f.id] = it }, "Nessuno", f.options, Modifier.weight(1f))
+                        ChoiceField(values[label].orEmpty(), { values[label] = it }, "Nessuno", options, Modifier.weight(1f))
                     }
                 }
             },
@@ -306,7 +315,7 @@ fun SiteScreen(id: String, onBack: () -> Unit) {
                 for (p in site.plans) {
                     ListDivider()
                     // i campi che la tavola compila, es. «Piano: 3»
-                    val tagText = p.tags.mapNotNull { (k, v) -> site.fields.firstOrNull { it.id == k }?.let { "${it.label}: $v" } }.joinToString(" · ")
+                    val tagText = p.tags.map { (k, v) -> "${site.fields.firstOrNull { it.id == k }?.label ?: k}: $v" }.joinToString(" · ")
                     ListRow(
                         p.name, "${dayFmt.format(Date(p.current.time))} · ${p.current.source}" + if (tagText.isNotEmpty()) "\n$tagText" else "",
                         tags = if (p.revisions.size > 1) listOf("Rev. ${p.revisions.size}" to false) else emptyList(),
