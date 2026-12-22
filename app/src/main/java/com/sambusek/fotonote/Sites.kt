@@ -19,7 +19,11 @@ data class PlanRev(
 )
 
 /** Una tavola (planimetria) del cantiere; l'ultima revisione è quella attuale. */
-data class Plan(val id: String, val name: String, val revisions: List<PlanRev>) {
+data class Plan(
+    val id: String, val name: String, val revisions: List<PlanRev>,
+    /** Valori che la tavola dà ai campi delle foto posizionate su di essa: id del campo del cantiere → voce (es. Piano → 3). */
+    val tags: Map<String, String> = emptyMap(),
+) {
     val current: PlanRev get() = revisions.last()
     fun rev(id: String?): PlanRev = revisions.firstOrNull { it.id == id } ?: current
 }
@@ -65,7 +69,9 @@ object SiteStore {
         .put("fields", JSONArray().also { a -> fields.forEach { a.put(it.toJson()) } })
         .put("plans", JSONArray().also { a ->
             plans.forEach { p ->
-                a.put(JSONObject().put("id", p.id).put("name", p.name).put("revisions", JSONArray().also { r ->
+                a.put(JSONObject().put("id", p.id).put("name", p.name)
+                    .put("tags", JSONObject().also { t -> p.tags.forEach { (k, v) -> t.put(k, v) } })
+                    .put("revisions", JSONArray().also { r ->
                     p.revisions.forEach { v ->
                         r.put(JSONObject().put("id", v.id).put("file", v.file).put("page", v.page).put("time", v.time).put("source", v.source)
                             .apply { v.annots?.let { put("annots", it) } })
@@ -89,7 +95,7 @@ object SiteStore {
                         v.getString("id"), v.getString("file"), v.optInt("page"), v.optLong("time"), v.optString("source"),
                         if (v.has("annots")) v.getBoolean("annots") else null,
                     )
-                })
+                }, p.optJSONObject("tags")?.let { t -> t.keys().asSequence().associateWith { t.getString(it) } }.orEmpty())
             }.filter { it.revisions.isNotEmpty() },
             o.optLong("created", System.currentTimeMillis()),
         )
@@ -181,6 +187,12 @@ object SiteStore {
         save(c, site.copy(plans = site.plans.map { if (it.id == planId) it.copy(name = name.trim().ifEmpty { it.name }) else it }))
     }
 
+    /** Imposta i valori dei campi che la tavola dà alle foto posizionate su di essa. */
+    fun setPlanTags(c: Context, siteId: String, planId: String, tags: Map<String, String>) {
+        val site = get(c, siteId) ?: return
+        save(c, site.copy(plans = site.plans.map { if (it.id == planId) it.copy(tags = tags.filterValues { v -> v.isNotBlank() }) else it }))
+    }
+
     /** Toglie una tavola dal cantiere (i file restano finché qualche sopralluogo li usa). */
     fun removePlan(c: Context, siteId: String, planId: String) {
         val site = get(c, siteId) ?: return
@@ -248,4 +260,39 @@ object PlanRender {
         cache.put(key, bmp)
         return bmp
     }
+}
+
+/**
+ * Campi compilati dalle tavole: una foto posizionata su una tavola prende i valori della tavola
+ * (es. la pianta del terzo piano dà Piano = 3).
+ */
+object PlanFields {
+    /** I valori che la tavola del [pin] dà ai campi del sopralluogo [s]: id del campo del sopralluogo → valore. */
+    fun valuesFor(site: Site, s: Session, pin: Pin): Map<String, String> {
+        val plan = site.plans.firstOrNull { it.id == pin.plan } ?: return emptyMap()
+        return plan.tags.mapNotNull { (fid, v) ->
+            // stesso campo del cantiere, o un campo del sopralluogo con lo stesso nome
+            val label = site.fields.firstOrNull { it.id == fid }?.label?.trim()
+            val f = s.fields.firstOrNull { it.id == fid }
+                ?: s.fields.firstOrNull { !label.isNullOrEmpty() && it.label.trim().equals(label, ignoreCase = true) }
+            f?.let { it.id to v }
+        }.toMap()
+    }
+
+    /** Scrive i valori della tavola sulla foto [key]; con [overwrite] falso tocca solo i campi vuoti. Vero se cambia qualcosa. */
+    fun applyTo(c: Context, s: Session, site: Site, key: String, pin: Pin, overwrite: Boolean): Boolean {
+        val vals = valuesFor(site, s, pin)
+        if (vals.isEmpty()) return false
+        val uri = Uri.parse(key)
+        val a = AnnotationStore.load(c, uri)
+        val cur = a?.values.orEmpty()
+        val upd = vals.filter { (k, v) -> (overwrite || cur[k].isNullOrBlank()) && cur[k] != v }
+        if (upd.isEmpty()) return false
+        AnnotationStore.saveDraft(c, uri, a?.note.orEmpty(), a?.strokes.orEmpty(), cur + upd)
+        return true
+    }
+
+    /** Applica le tavole a tutte le foto posizionate di [s] (solo su [planId], se dato): quante foto sono cambiate. */
+    fun applyAll(c: Context, s: Session, site: Site, overwrite: Boolean, planId: String? = null): Int =
+        s.pins.filter { planId == null || it.value.plan == planId }.count { (k, p) -> applyTo(c, s, site, k, p, overwrite) }
 }

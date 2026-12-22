@@ -1,5 +1,9 @@
 package com.sambusek.fotonote
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Alignment
+import androidx.compose.runtime.mutableStateMapOf
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -131,6 +135,8 @@ fun SiteScreen(id: String, onBack: () -> Unit) {
     var planMenu by remember { mutableStateOf<Plan?>(null) }
     var renamePlan by remember { mutableStateOf<Plan?>(null) }
     var revFor by remember { mutableStateOf<Plan?>(null) }
+    var tagPlan by remember { mutableStateOf<Plan?>(null) }          // campi compilati dalla tavola
+    var fillPlan by remember { mutableStateOf<String?>(null) }       // compilazione retroattiva dopo la modifica
     var pageChoice by remember { mutableStateOf<Pair<Uri, Int>?>(null) }
     var renameSite by remember { mutableStateOf(false) }
     var askDelete by remember { mutableStateOf(false) }
@@ -191,10 +197,60 @@ fun SiteScreen(id: String, onBack: () -> Unit) {
             },
             dismissButton = {
                 Column {
+                    if (site.fields.any { it.kind == FieldKind.CHOICE }) TextButton({ planMenu = null; tagPlan = p }) { Text("Campi della tavola…") }
                     TextButton({ planMenu = null; renamePlan = p }) { Text("Rinomina") }
                     TextButton({ planMenu = null; SiteStore.removePlan(ctx, id, p.id); tick++ }) { Text("Togli dal cantiere") }
                 }
             },
+        )
+    }
+    tagPlan?.let { p ->
+        val choices = site.fields.filter { it.kind == FieldKind.CHOICE }
+        val values = remember(p.id) { mutableStateMapOf<String, String>().apply { putAll(p.tags) } }
+        AlertDialog(
+            onDismissRequest = { tagPlan = null },
+            shape = RoundedCornerShape(12.dp),
+            title = { Text("Campi della tavola") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text("Le foto che posizioni su «${p.name}» prendono questi valori.", style = MaterialTheme.typography.bodyMedium)
+                    for (f in choices) Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            f.label.ifBlank { f.kind.defaultLabel }, style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1, modifier = Modifier.width(96.dp).padding(end = 8.dp),
+                        )
+                        ChoiceField(values[f.id].orEmpty(), { values[f.id] = it }, "Nessuno", f.options, Modifier.weight(1f))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton({
+                    SiteStore.setPlanTags(ctx, id, p.id, values.toMap())
+                    tagPlan = null
+                    tick++
+                    // foto già posizionate su questa tavola nei sopralluoghi aperti: si chiede se compilarle
+                    if (values.values.any { it.isNotBlank() } && sessions.any { s -> s.open && s.pins.values.any { it.plan == p.id } }) fillPlan = p.id
+                }) { Text("Salva") }
+            },
+            dismissButton = { TextButton({ tagPlan = null }) { Text("Annulla") } },
+        )
+    }
+    fillPlan?.let { pid ->
+        FillFromPlansDialog(
+            text = "Ci sono foto già posizionate su questa tavola nei sopralluoghi aperti: vuoi compilarle con i nuovi valori? " +
+                "Puoi riempire solo i campi vuoti, o sostituire anche i valori già scritti.",
+            onFill = { overwrite ->
+                fillPlan = null
+                scope.launch {
+                    val n = withContext(Dispatchers.IO) {
+                        val fresh = SiteStore.get(ctx, id) ?: return@withContext 0
+                        SessionStore.all(ctx).filter { (it.siteId ?: SiteStore.GENERIC) == id && it.open }
+                            .sumOf { PlanFields.applyAll(ctx, it, fresh, overwrite, pid) }
+                    }
+                    Toast.makeText(ctx, if (n == 0) "Nessuna foto da aggiornare" else "$n foto aggiornate", Toast.LENGTH_SHORT).show()
+                }
+            },
+            onDismiss = { fillPlan = null },
         )
     }
     renamePlan?.let { p ->
@@ -249,8 +305,10 @@ fun SiteScreen(id: String, onBack: () -> Unit) {
                 }
                 for (p in site.plans) {
                     ListDivider()
+                    // i campi che la tavola compila, es. «Piano: 3»
+                    val tagText = p.tags.mapNotNull { (k, v) -> site.fields.firstOrNull { it.id == k }?.let { "${it.label}: $v" } }.joinToString(" · ")
                     ListRow(
-                        p.name, "${dayFmt.format(Date(p.current.time))} · ${p.current.source}",
+                        p.name, "${dayFmt.format(Date(p.current.time))} · ${p.current.source}" + if (tagText.isNotEmpty()) "\n$tagText" else "",
                         tags = if (p.revisions.size > 1) listOf("Rev. ${p.revisions.size}" to false) else emptyList(),
                     ) { planMenu = p }
                 }

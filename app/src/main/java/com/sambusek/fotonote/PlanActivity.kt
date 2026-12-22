@@ -5,6 +5,8 @@ import android.content.Intent
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.net.Uri
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -134,6 +136,18 @@ private fun PlanScreen(sessionId: String, startPhoto: String?, tick: MutableIntS
     busy?.let { ProgressDialog(it, 0f) }
 
     var menu by remember { mutableStateOf(false) }
+    // compilazione retroattiva: le foto già posizionate prendono i valori delle loro tavole
+    var askFill by remember { mutableStateOf(false) }
+    if (askFill) FillFromPlansDialog(
+        onFill = { overwrite ->
+            askFill = false
+            scope.launch {
+                val n = withContext(Dispatchers.IO) { PlanFields.applyAll(ctx, s, site, overwrite) }
+                Toast.makeText(ctx, if (n == 0) "Nessuna foto da aggiornare" else "$n foto aggiornate", Toast.LENGTH_SHORT).show()
+            }
+        },
+        onDismiss = { askFill = false },
+    )
     AppScreen(
         plan?.name ?: "Planimetrie",
         subtitle = "${site.name} · ${s.folder}",
@@ -147,6 +161,9 @@ private fun PlanScreen(sessionId: String, startPhoto: String?, tick: MutableIntS
                         onClick = { planId = p.id; menu = false },
                     )
                     DropdownMenuItem(text = { Text("Carica una planimetria (PDF)…") }, onClick = { menu = false; picker.launch(arrayOf("application/pdf")) })
+                    if (s.open && site.plans.any { it.tags.isNotEmpty() }) DropdownMenuItem(
+                        text = { Text("Compila i campi dalle tavole…") }, onClick = { menu = false; askFill = true },
+                    )
                 }
             }
         },
@@ -207,10 +224,13 @@ private fun PlanScreen(sessionId: String, startPhoto: String?, tick: MutableIntS
                 else {
                     unlocked = null
                     val old = s.pins[key]
-                    SessionStore.save(ctx, s.copy(
-                        pins = s.pins + (key to Pin(plan.id, rev.id, x, y, old?.dir)),
-                        planRevs = s.planRevs + (plan.id to rev.id),
-                    ))
+                    val pin = Pin(plan.id, rev.id, x, y, old?.dir)
+                    SessionStore.save(ctx, s.copy(pins = s.pins + (key to pin), planRevs = s.planRevs + (plan.id to rev.id)))
+                    // la tavola compila i suoi campi sulla foto (es. Piano = 3)
+                    if (PlanFields.applyTo(ctx, s, site, key, pin, overwrite = true)) {
+                        val v = PlanFields.valuesFor(site, s, pin).map { (k, v) -> "${s.fields.firstOrNull { it.id == k }?.label ?: k}: $v" }
+                        Toast.makeText(ctx, "Foto ${numbers[key] ?: ""} · ${v.joinToString(", ")}", Toast.LENGTH_SHORT).show()
+                    }
                     // si passa da sola alla prossima foto senza pin
                     val next = photos.map { it.uri.toString() }.dropWhile { it != key }.drop(1).firstOrNull { it !in s.pins }
                     if (startPhoto == null && next != null) selected = next
@@ -454,3 +474,24 @@ private fun PhotoStrip(
         }
     }
 }
+
+/** Scelta per la compilazione dalle tavole: solo i campi vuoti, o anche quelli già compilati. */
+@Composable
+fun FillFromPlansDialog(onFill: (overwrite: Boolean) -> Unit, onDismiss: () -> Unit, text: String? = null) = AlertDialog(
+    onDismissRequest = onDismiss,
+    shape = RoundedCornerShape(12.dp),
+    title = { Text("Compila dalle tavole") },
+    text = {
+        Text(
+            text ?: ("Le foto già posizionate prendono i valori della loro tavola (es. la pianta del terzo piano dà Piano 3). " +
+                "Puoi riempire solo i campi vuoti, o sostituire anche i valori già scritti."),
+        )
+    },
+    confirmButton = {
+        Row {
+            TextButton({ onFill(true) }) { Text("Sostituisci tutti") }
+            TextButton({ onFill(false) }) { Text("Solo vuoti") }
+        }
+    },
+    dismissButton = { TextButton(onDismiss) { Text("Annulla") } },
+)
